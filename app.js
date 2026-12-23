@@ -269,6 +269,7 @@ function drawEditor(top) {
     ${live ? '<button class="btn red" style="width:100%;background:none;margin-top:8px" data-do="discard">Discard workout</button>' : ''}</div>${K ? padHTML() : ''}`;
   editor.querySelector('.scroll').scrollTop = top ? 0 : old;
   if (K) showField();
+  syncBack();
 }
 const local = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 16); };
 function stageHTML() {
@@ -308,7 +309,7 @@ function padHTML() {
 }
 const field = () => editor.querySelector(`[data-e="${K.e}"][data-s="${K.s}"][data-k="${K.k}"]`);
 function showField() { const el = field(), box = editor.querySelector('.scroll'), pad = editor.querySelector('.pad'); if (!el || !pad) return; el.classList.add('cur'); const a = el.getBoundingClientRect(), low = pad.getBoundingClientRect().top - 70, high = $('#stage').getBoundingClientRect().bottom + 12; if (a.bottom > low) box.scrollTop += a.bottom - low; else if (a.top < high) box.scrollTop -= high - a.top; }
-function openPad(e, s, k) { const fresh = !K; K = { e, s, k, buf: null }; if (fresh) { editor.classList.add('typing'); editor.insertAdjacentHTML('beforeend', padHTML()); } else editor.querySelector('.pad').outerHTML = padHTML(); editor.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); showField(); }
+function openPad(e, s, k) { const fresh = !K; K = { e, s, k, buf: null }; syncBack(); if (fresh) { editor.classList.add('typing'); editor.insertAdjacentHTML('beforeend', padHTML()); } else editor.querySelector('.pad').outerHTML = padHTML(); editor.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); showField(); }
 function pressKey(a) {
   const s = ed.w.ex[K.e].sets[K.s], k = K.k, p = prevFor(ed.w.ex[K.e], K.s);
   if (a === 'next') return nextField();
@@ -340,7 +341,7 @@ editor.addEventListener('pointerdown', ev => { const row = ev.target.closest('[d
 editor.addEventListener('pointermove', ev => { if (!swipe) return; const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y; if (!swipe.on && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return swipe = null; if (dx < -14) { if (!swipe.on) { swipe.on = true; swipe.row.classList.add('swiping'); } swipe.row.style.transform = `translateX(${Math.max(-160, dx)}px)`; swipe.row.classList.toggle('far', dx < -90); } });
 const endSwipe = ev => { if (!swipe) return; const { row, on, x } = swipe; swipe = null; if (!on) return; row.classList.remove('swiping'); ev.type === 'pointerup' && ev.clientX - x < -90 ? removeSet(...row.dataset.row.split(',').map(Number)) : (row.style.transform = '', row.classList.remove('far')); addEventListener('click', c => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true }); setTimeout(() => dispatchEvent(new Event('click')), 60); };
 editor.addEventListener('pointerup', endSwipe); editor.addEventListener('pointercancel', endSwipe);
-editor.addEventListener('focusin', ev => { const d = ev.target.dataset; if (d?.k) { if (!K || K.e !== +d.e || K.s !== +d.s || K.k !== d.k) openPad(+d.e, +d.s, d.k); } else if (ev.target.matches('input, textarea') && K) { K = null; editor.classList.remove('typing'); editor.querySelector('.pad')?.remove(); editor.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); } });
+editor.addEventListener('focusin', ev => { const d = ev.target.dataset; if (d?.k) { if (!K || K.e !== +d.e || K.s !== +d.s || K.k !== d.k) openPad(+d.e, +d.s, d.k); } else if (ev.target.matches('input, textarea') && K) { K = null; syncBack(); editor.classList.remove('typing'); editor.querySelector('.pad')?.remove(); editor.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); } });
 editor.addEventListener('click', ev => { const d = ev.target.dataset; if (d?.k && (!K || K.e !== +d.e || K.s !== +d.s || K.k !== d.k)) openPad(+d.e, +d.s, d.k); });
 /* Drag to reorder exercises. */
 function reorderSheet() { openSheet(`<h2>Reorder exercises</h2><p class="mute small">Drag by the handle.</p><div id="order">${ed.w.ex.map((e, i) => `<div class="item row" data-i="${i}">${tile(e.n)}<b class="grow">${esc(e.n)}</b><button class="round plain grip" aria-label="Move ${esc(e.n)}. Use the arrow keys.">${icon('grip')}</button></div>`).join('')}</div><button class="btn dark wide" style="margin-top:12px" data-do="saveOrder">Done</button>`); }
@@ -402,11 +403,11 @@ function finish() {
 const asPlan = ex => clone(ex).map(e => ({ n: e.n, note: e.note || '', ss: e.ss ?? null, rest: e.rest, sets: e.sets.map(({ done, rpe, pr, ...s }) => ({ ...s, done: false })) }));
 
 /* ---------- Sheets ---------- */
-function openSheet(html, tall) { sheet.className = tall ? 'tall' : ''; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
+function openSheet(html, tall) { sheet.className = tall ? 'tall' : ''; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; syncBack(); }
 let asked, newer = false;
 // Waits until no workout or sheet is open, so it never interrupts a set.
 function offerUpdate() { if (!newer || ed || sheet.open) return; newer = false; ask('New version ready', 'Your workouts stay exactly as they are.', 'Update now', () => save().then(() => location.reload()), 'Later'); }
-sheet.addEventListener('close', () => setTimeout(offerUpdate));
+sheet.addEventListener('close', () => { syncBack(); setTimeout(offerUpdate); });
 function ask(title, text, yes, then, no = 'Cancel', red) { asked = then; openSheet(`<h2>${esc(title)}</h2><p class="mute" style="margin-top:6px">${esc(text)}</p><div class="acts"><button class="btn well" data-do="close">${no}</button><button class="btn ${red ? 'well red' : 'dark'}" data-do="yes">${yes}</button></div>`); }
 const menu = (title, items) => openSheet(`<h2 style="padding-bottom:10px">${esc(title)}</h2>${items.filter(Boolean).map(([t, act, a, b, red]) => `<button class="opt ${red ? 'red' : ''}" data-do="${act}" data-a="${esc(a)}" data-b="${esc(b)}">${t}</button>`).join('')}`);
 const pick = { q: '', m: '', e: '', max: 60, got: [], swap: null };
@@ -423,7 +424,7 @@ function drawPics() {
 const settingsSheet = () => openSheet(`<h2>Settings</h2><label class="field">Rest between sets<select data-set="rest">${[0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map(s => `<option value="${s}" ${s === S.set.rest ? 'selected' : ''}>${s ? clock(s) : 'Off'}</option>`).join('')}</select></label>
   <label class="field">Barbell weight, kg<input class="in" inputmode="decimal" data-set="bar" value="${S.set.bar}"></label>
   <label class="field">Workouts a week you aim for<select data-set="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === S.set.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button>${P.body ? '<button class="opt" data-do="dropBody">Remove body map pictures</button>' : ''}<button class="opt" data-do="login">Log in to load saved data</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
+  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button>${P.body ? '<button class="opt" data-do="dropBody">Remove body map pictures</button>' : ''}<button class="opt" data-do="login">Log in to load saved data</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><p class="mute small" id="version"></p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
 
 /* ---------- Files ---------- */
 function exportFile() {
@@ -484,6 +485,29 @@ $('#file').addEventListener('change', async e => {
 });
 const choose = (what, accept, many) => { fileFor = what; const f = $('#file'); f.accept = accept; f.multiple = !!many; f.click(); };
 
+/* ---------- The phone's back button ---------- */
+// One history entry for each thing on top of the home page: a page, the workout editor, the keypad, a sheet.
+// Back closes a keypad or sheet, takes any page home, and leaves the app only from home.
+const layers = () => (tab !== 'cal' || sub ? 1 : 0) + (ed ? 1 : 0) + (K ? 1 : 0) + (sheet.open ? 1 : 0), depth = () => history.state?.n || 0;
+let backTimer, undoing = false;
+function syncBack() {
+  clearTimeout(backTimer);
+  backTimer = setTimeout(() => {
+    if (undoing) return;
+    const want = layers(); let n = depth();
+    if (n > want) { undoing = true; history.go(want - n); } else while (n < want) history.pushState({ n: ++n }, '');
+  });
+}
+function goHome() { tab = 'cal'; sub = null; cameFrom = null; pickDay(dayKey(Date.now())); ed ? closeEditor() : draw(); }
+addEventListener('popstate', () => {
+  if (undoing) undoing = false; // our own tidying up, not a press
+  else if (sheet.open) sheet.close();
+  else if (K) { K = null; drawEditor(); }
+  else if (ed && ed.mode !== 'live') ON.cancelEdit(); // asks before losing changes
+  else if (ed || tab !== 'cal' || sub) goHome();
+  syncBack();
+});
+
 /* ---------- Drawing and taps ---------- */
 function draw(keep) {
   const y = main.scrollTop;
@@ -492,7 +516,7 @@ function draw(keep) {
   main.innerHTML = sub?.page ? PAGES[sub.page]() : sub ? detailView(sub) : { cal: calendarView, train: trainView, ex: exercisesView, stats: statsView }[tab]();
   $('.tabs').innerHTML = [['cal', 'cal', 'Calendar'], ['train', 'lift', 'Train'], ['ex', 'list', 'Exercises'], ['stats', 'chart', 'Stats']].map(([id, i, t]) => `<button data-do="tab" data-a="${id}" aria-label="${t}" ${id === tab ? 'aria-current="page"' : ''}>${id === 'cal' ? CALICON : icon(i)}<span>${t}</span></button>`).join('');
   $('.resume').hidden = !S.active; if (S.active) $('.resume').innerHTML = `<span>${esc(S.active.title) || 'Workout'}</span><span class="num">${clock((Date.now() - S.active.start) / 1000)}</span>`;
-  main.scrollTop = keep ? y : 0;
+  main.scrollTop = keep ? y : 0; syncBack();
 }
 function relist() { const f = sheet.open ? pick : find; $(sheet.open ? '#picklist' : '#exlist').innerHTML = exList(f, sheet.open ? 'choose' : 'detail', sheet.open ? pick.got : []); }
 const byId = (list, id) => list.find(x => x.id === id);
@@ -563,7 +587,7 @@ const ON = {
   dropMeasure: a => { S.measures = S.measures.filter(m => m.at !== +a); save(); draw(true); },
   pics: () => { chosen = 0; drawPics(); }, pickPics: () => choose('pics', 'image/*', true), replacePic: () => choose('replace', 'image/*'), choosePic: a => { chosen = +a; drawPics(); }, dropPic: () => { P[S.set.who].splice(chosen, 1); picsChanged(); },
   movePic: a => { const l = P[S.set.who], j = chosen + +a; [l[chosen], l[j]] = [l[j], l[chosen]]; chosen = j; picsChanged(); },
-  settings: settingsSheet, login: loginSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
+  settings: () => { settingsSheet(); globalThis.caches?.keys().then(k => { const v = k.find(x => x.startsWith('saiyan-')), el = $('#version'); if (v && el) el.textContent = 'App version ' + v.slice(7); }).catch(() => {}); }, login: loginSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
 };
 Object.assign(ON, MORE);
 function picsChanged() { savePics(); lastPic = {}; drawPics(); draw(true); if (ed) drawEditor(); }
@@ -582,7 +606,10 @@ document.addEventListener('change', e => {
   else if (d.set) { const v = parseFloat(t.value.replace(',', '.')); if (v >= 0) { S.set[d.set] = v; save(); } }
   else if (d.rpe) { const [a, b] = d.rpe.split(','), s = ed.w.ex[a].sets[b]; if (t.value) s.rpe = +t.value; else delete s.rpe; sheet.close(); editEx(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ed?.mode === 'live') navigator.wakeLock?.request('screen').then(l => wake = l).catch(() => {}); });
+document.addEventListener('visibilitychange', () => {
+  // Switching back to an open app is not a page load, so the browser would never look for a new version.
+  if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+  if (document.visibilityState === 'visible' && ed?.mode === 'live') navigator.wakeLock?.request('screen').then(l => wake = l).catch(() => {}); });
 
 (async () => {
   const read = () => Promise.all([load('state'), load('pics'), load('shots')]);
