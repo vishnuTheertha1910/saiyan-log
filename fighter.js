@@ -1,12 +1,14 @@
-// Goku and Vegeta, drawn doing each lift. His hair turns gold on a PR.
+// Goku and Vegeta, drawn doing each lift. Always Super Saiyan; a PR lights his ki aura.
 // Pose: h head [x, y, tilt], s shoulders, p hips, side: seen from the side, A / L: arm and leg joints, back / front: equipment, as text or made for the kit in use.
 const INK = '#161a2c', IRON = '#4a5068', PAD = '#c5c9d6', SKIN = '#f5c39b', SHADE = '#e0a274';
-const SUIT = { goku: { suit: '#f2661c', chest: '#f2661c', trim: '#1d3690', boot: '#1d3690', fist: SKIN, band: '#1d3690' }, vegeta: { suit: '#2a3fb5', chest: '#fff', trim: '#f0b32c', boot: '#fff', fist: '#fff', band: '#fff' } };
-const plate = (x, y, q) => `<circle cx="${x}" cy="${y}" r="${q}" fill="${IRON}"/><circle cx="${x}" cy="${y}" r="${q * .66}" fill="none" stroke="#7d839b" stroke-width="1"/><circle cx="${x}" cy="${y}" r="${q * .24}" fill="#d5d8e2"/>`;
+const SUIT = { goku: { suit: '#f36a30', chest: '#f36a30', trim: '#2d568a', boot: '#2d568a', fist: SKIN, band: '#2d568a' }, vegeta: { suit: '#2c4aa0', chest: '#fff', trim: '#f0b32c', boot: '#fff', fist: '#fff', band: '#fff' } };
+// Shading like the show: one flat darker tone on the side away from the light, which comes from the top left.
+const DARK = 'rgba(14,14,44,.27)', CONTACT = 'rgba(14,14,44,.3)';
+const plate = (x, y, q) => `<circle cx="${x}" cy="${y}" r="${q}" fill="${IRON}"/><path d="M${x + q * .7} ${y - q * .7}A${q} ${q} 0 0 1 ${x - q * .7} ${y + q * .7}Q${x + q * .45} ${y + q * .45} ${x + q * .7} ${y - q * .7}Z" fill="rgba(8,8,28,.38)" stroke="none"/><circle cx="${x}" cy="${y}" r="${q * .66}" fill="none" stroke="#7d839b" stroke-width="1"/><circle cx="${x}" cy="${y}" r="${q * .24}" fill="#d5d8e2"/>`;
 const bell = (x, y) => `<path d="M${x - 5} ${y}h10" fill="none"/><rect x="${x - 7.5}" y="${y - 4.5}" width="4.5" height="9" rx="1.2" fill="${IRON}"/><rect x="${x + 3}" y="${y - 4.5}" width="4.5" height="9" rx="1.2" fill="${IRON}"/>`;
 const kettle = (x, y) => `<path d="M${x - 4} ${y + 6}C${x - 6} ${y - 3} ${x + 6} ${y - 3} ${x + 4} ${y + 6}" fill="none" stroke-width="2.4"/><circle cx="${x}" cy="${y + 8}" r="5.5" fill="${IRON}"/>`;
 const rod = d => `<path d="${d}" fill="none" stroke-width="2.4"/>`, wire = d => `<path d="${d}" fill="none" stroke-width="1.1"/>`, floor = rod('M0 61H64');
-const pad = (x, y, w, h, c = PAD) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.8" fill="${c}"/>`;
+const pad = (x, y, w, h, c = PAD) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.8" fill="${c}"/><rect x="${x + .8}" y="${y + h * .55}" width="${w - 1.6}" height="${h * .45 - .8}" fill="${DARK}" stroke="none"/>`;
 const slope = d => `<path d="${d}" fill="none" stroke-width="7.5"/><path d="${d}" fill="none" stroke="${PAD}" stroke-width="4.5"/>`;
 // One weight held at x, y (seen from the side), and a pair or a bar held at height y (seen from the front).
 const held = (x, y, q = 10) => kit => ({ d: bell(x, y), k: kettle(x, y), p: plate(x, y, q * .7), c: wire(`M${x} ${y}L64 ${y > 32 ? 60 : 2}`) + rod(`M${x} ${y - 4}v8`), n: '' })[kit] ?? plate(x, y, q);
@@ -100,32 +102,73 @@ const BY_MUSCLE = { Chest: 'bench', Back: 'row', Shoulders: 'press', Traps: 'car
 const poseOf = (n, m) => POSE_OF.find(([re]) => re.test(n))?.[1] || BY_MUSCLE[m] || 'boxing';
 const kitOf = q => ({ Dumbbell: 'd', Kettlebell: 'k', Cable: 'c', Plate: 'p', Band: 'e', Bodyweight: 'n', Suspension: 'n', Assisted: 'n', Timed: 'n', Cardio: 'n' })[q] || 'b';
 const limb = (a, b, color, w) => `<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}" stroke="${color}" stroke-width="${w}"/>`;
-const part = (a, b, q) => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
-function fighterHead(who, gold) {
-  const hair = gold ? '#ffc53d' : INK, sheen = gold ? '#fff0b0' : '#3a4160', eye = gold ? '#12a58c' : INK, goku = who === 'goku';
-  return `<path d="M-6 -3C-6.5 3-3.5 6.5 0 8 3.5 6.5 6.5 3 6 -3Z" fill="${SKIN}"/><path d="M-3.8 5C-2.5 6.7-1.5 7.3 0 8 1.5 7.3 2.5 6.7 3.8 5 1.5 6-1.5 6-3.8 5Z" fill="${SHADE}" stroke="none"/>
-    <g fill="none" stroke-width="1.15"><path d="M-4.6 .2L-1.2 1.5M4.6 .2L1.2 1.5"/><path d="M-1.3 5h2.6" stroke-width=".9"/></g><path d="M-4 1.6L-1.5 2.3-2 3.2-3.6 3ZM4 1.6L1.5 2.3 2 3.2 3.6 3Z" fill="#fff" stroke="none"/><circle cx="-2.4" cy="2.5" r=".62" fill="${eye}" stroke="none"/><circle cx="2.4" cy="2.5" r=".62" fill="${eye}" stroke="none"/>
-    <path fill="${hair}" d="${goku ? 'M-6.4 2L-8.6 -1-13 -.6-10 -4.6-14 -8-8.5 -8.6-9.4 -14-4.2 -11-1 -17 2.2 -11 8 -15 7.3 -9 13 -9 9 -4.8 12 -1 6.6 2 5.4 -2.4 3.2 0 1.3 -3.6-1.4 -.4-3 -3.6-5.2 -.8Z' : 'M-6.3 1.5L-7.6 -5-10 -10-6.7 -10-7.2 -16-3.3 -13-1.5 -21 1.5 -14 5.5 -19 5.8 -12 9.6 -13.5 7.5 -6 6.3 1.5 5.5 -3.5 2.7 -5 0 -1.4-2.7 -5-5.5 -3.5Z'}"/>
-    <path fill="none" stroke="${sheen}" stroke-width="1" d="${goku ? 'M-7.5 -6L-4.5 -5.5M-2 -11.5L-1.3 -7.5M6 -10L4.6 -6.5' : 'M-4.5 -9.5L-3.5 -7M-.8 -15L-.5 -9M4.3 -13L3.3 -8.5'}"/>`;
+// A limb with its shaded side.
+function solid(a, b, color, w) {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let x = -(b[1] - a[1]) / d, y = (b[0] - a[0]) / d;
+  if (x + y < 0) { x = -x; y = -y; }
+  const move = ([p, q]) => [p + x * w * .28, q + y * w * .28];
+  return limb(a, b, color, w) + limb(move(a), move(b), DARK, w * .44);
 }
+const part = (a, b, q) => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
+/* HAIR */
+// Super Saiyan hair: broad curved blades, each in flat pale yellow, gold and brown, lit from the top left.
+const GOLD = { lit: '#fbf6ae', mid: '#d9a930', dark: '#6f3f0a' };
+// One blade: near base, near curve, tip, far curve, far base. The near side is the lit one.
+function blade([ax, ay, bx, by, tx, ty, cx, cy, dx, dy], line = .85) {
+  const at = (p, q, k) => (p + (q - p) * k).toFixed(2), cut = (k, m) => `${at(ax, dx, k)} ${at(ay, dy, k)}Q${at(bx, cx, m)} ${at(by, cy, m)} ${tx} ${ty}`, back = (k, m) => `Q${at(bx, cx, m)} ${at(by, cy, m)} ${at(ax, dx, k)} ${at(ay, dy, k)}Z`;
+  return `<path d="M${cut(0, 0)}${back(1, 1)}" fill="${GOLD.mid}" stroke-width="${line}"/><path d="M${cut(.1, .14)}${back(.5, .46)}" fill="${GOLD.lit}" stroke="none"/><path d="M${cut(.74, .72)}${back(.97, .95)}" fill="${GOLD.dark}" stroke="none"/>`;
+}
+const HAIR = {
+  goku: {
+    behind: [[-5, -4.5, -11, -4.5, -17.5, -2.5, -11, 1.5, -5.5, 2.5], [5, -4.5, 11, -4.5, 17.5, -2.5, 11, 1.5, 5.5, 2.5], [-3, -8, -10, -10, -17, -10.5, -12, -3.5, -5.5, -.5], [3, -8, 10, -10, 17, -10.5, 12, -3.5, 5.5, -.5],
+      [-8, -4, -12, -11, -6.5, -20, -4, -14, -1, -7], [3, -7, 6, -13, 10.5, -19, 13, -11, 8.5, -3.5], [-4, -7, -4, -15, .5, -23.5, 9.5, -17, 7, -6], [-6.5, -1.5, -13, -8, -13.5, -17, -8, -13, -2.5, -7], [2.5, -7, 9, -12, 14.5, -16, 13, -8, 6.5, -1.5]],
+    front: [[-6.2, -2.5, -8.5, -9.5, -3.5, -16, -2.5, -10, 1.2, -4], [-.6, -4, 2.5, -10, 7.5, -16.5, 9.5, -9, 6.2, -2.5]],
+    over: [[-5.2, -4.8, -8, -1.8, -6.7, 3.2, -4.6, -.5, -2, -4.4], [5.4, -4.6, 7.6, -1.6, 6.6, 2.8, 4.8, -.6, 2.6, -4.5], [-4.6, -4.4, -5.4, -1.2, -4, 2, -2.2, -1.8, 1.3, -3.4], [.9, -3.5, 1.7, -1.4, 3.7, 1.3, 4.6, -2, 4.4, -4.8]],
+    cap: 'M-6.5 -1C-8 -8-4 -10 0 -10S8 -8 6.500 -1L5 -4 1.200 -3.200-5 -4.200Z',
+  },
+  vegeta: {
+    behind: [[-5.6, 1.5, -9, 1.6, -11, .4, -9, -1.5, -6, -2.5], [5.6, 1.5, 9, 1.6, 11, .4, 9, -1.5, 6, -2.5], [-6.2, .5, -11, -3.5, -13, -10.5, -8.5, -8, -4.5, -5], [4.5, -5, 8.5, -8, 13, -10.5, 11, -3.5, 6.2, .5], [-6.3, -2, -11, -9, -10, -16.500, -6, -12, -2.500, -7], [2.500, -7, 6, -12, 10.500, -16.500, 11, -9, 6.300, -2],
+      [-5.500, -5, -8.500, -13, -5.500, -20.500, -2.500, -14, -.5, -7], [.5, -7, 3, -14, 7, -20.500, 8.500, -12, 5.500, -5], [-4, -7, -4.500, -16, .4, -24.500, 5.500, -16, 4, -7]],
+    front: [[-5.400, -4.600, -8, -11.500, -6, -17, -2.500, -11.500, -1.500, -4.600], [1.500, -4.600, 3, -11.500, 6.600, -16.500, 8, -11, 5.400, -4.600], [-3.400, -5, -4.500, -12.500, -1.500, -19.500, .9, -11, .2, -2.500], [-.2, -2.500, .5, -11, 3, -18.500, 4.800, -12, 3.400, -5]],
+    over: [], cap: 'M-6 -3.500C-6 -9-3 -11 0 -11S6 -9 6 -3.500L4.600 -5.800 0 -2.700-4.600 -5.800Z',
+  },
+};
+const hairs = (list, line) => list.map(b => blade(b, line)).join('');
+function fighterHead(who, line = .85) {
+  const h = HAIR[who];
+  return `${hairs(h.behind, line)}
+    <path d="M-6 -4C-6.6 3-3.6 6.6 0 8 3.6 6.6 6.6 3 6 -4 5 -8.5-5 -8.5-6 -4Z" fill="${SKIN}" stroke-width="${line * 1.35}"/><path d="M${who === 'goku' ? '-6 -4L6 -4' : '4.600 -5.800L6 -4'}C6.6 3 3.6 6.6 0 8 2.6 5.2 4 2.6 4.4 .5${who === 'goku' ? 'L1.300 1.900 0 .4-1.300 1.900-5.900 .2' : ''}Z" fill="${DARK}" stroke="none"/>
+    <path d="M-4.3 1.7L-1.4 2.5-2 3.6-3.8 3.3ZM4.3 1.7L1.4 2.5 2 3.6 3.8 3.3Z" fill="#fff" stroke="none"/><circle cx="-2.5" cy="2.7" r=".8" fill="#0f9fa8" stroke="none"/><circle cx="2.5" cy="2.7" r=".8" fill="#0f9fa8" stroke="none"/>
+    <path d="M-4.8 .3L-1.1 1.8M4.8 .3L1.1 1.8" fill="none" stroke-width="1.5"/><path d="M-4.6 .1L-1.7 1.25M4.6 .1L1.7 1.25" fill="none" stroke="#f3cf4e" stroke-width=".55"/><path d="M-1.2 5.3L1.3 5.1" fill="none" stroke-width=".8"/>
+    <path d="${h.cap}" fill="${GOLD.mid}" stroke="none"/>${hairs(h.front, line)}${hairs(h.over, line)}`;
+}
+// The same head from behind, for the body map.
+const headBack = (who, line = .85) => `<path d="M-6 -5C-6.800 1-5.400 3.500-4.800 6.600L-2.700 4.600 0 8 2.700 4.600 4.800 6.600C5.400 3.500 6.800 1 6 -5Z" fill="${GOLD.mid}" stroke-width="${line}"/><path d="M1.500 -5L6 -5C6.600 1 5.300 3.400 4.700 5.800L2.700 4.200 .6 6.900Z" fill="${GOLD.dark}" stroke="none"/><path d="M-5.400 -5L-1.500 -5-2.700 3.600-4.600 5.200Z" fill="${GOLD.lit}" stroke="none"/>${hairs(HAIR[who].behind, line)}${hairs(HAIR[who].front.map(b => b.map((v, k) => k === 1 || k === 9 ? v + 3 : v)), line)}`;
+// Ki aura in two flat tones.
+const AURA = '<path d="M14 63C1 57-3 44 1 32L-5 23 4 24C2 14 7 8 8 0L16 8C19-1 26-4 31-12 35-5 41-2 45 7L54-1C55 8 61 14 60 24L68 22 63 33C68 46 63 57 50 63Z" fill="#ffcf2e" stroke="none"/><path d="M17 63C7 57 4 45 7 34L4 28 10 28C9 19 12 14 14 9L20 15C23 7 28 3 31-3 34 3 39 7 42 14L49 8C50 15 55 20 54 28L60 28 57 35C61 46 56 57 47 63Z" fill="#fff1a1" stroke="none"/>';
 function drawFighter(pose, kit, who, gold, ink = 1.7) {
   const q = POSES[pose], c = SUIT[who], [hx, hy, tilt] = q.h, gear = g => typeof g === 'function' ? g(kit) : g, d = Math.hypot(q.p[0] - q.s[0], q.p[1] - q.s[1]);
   const u = [(q.p[0] - q.s[0]) / d, (q.p[1] - q.s[1]) / d], n = [-u[1], u[0]], W = q.side ? 6 : 8.6, w = q.side ? 4.6 : 5;
   const at = (o, a, b) => `${(o[0] + n[0] * a + u[0] * b).toFixed(1)} ${(o[1] + n[1] * a + u[1] * b).toFixed(1)}`;
   const legs = q.L.map(l => {
     const dir = q.side ? 1 : Math.sign(l[2][0] - 32) || 1, foot = [l[2][0] + 4 * dir, l[2][1] + .6], cuff = part(l[1], l[2], .48);
-    return limb(l[0], l[1], INK, 7.4 + ink * 2) + limb(l[1], l[2], INK, 5.8 + ink * 2) + limb(l[2], foot, INK, 4.6 + ink * 2) + limb(l[0], l[1], c.suit, 7.4) + limb(l[1], cuff, c.suit, 5.8) + limb(cuff, l[2], c.boot, 5.8) + limb(l[2], foot, c.boot, 4.6);
+    return limb(l[0], l[1], INK, 7.4 + ink * 2) + limb(l[1], l[2], INK, 5.8 + ink * 2) + limb(l[2], foot, INK, 4.6 + ink * 2) + solid(l[0], l[1], c.suit, 7.4) + solid(l[1], cuff, c.suit, 5.8) + solid(cuff, l[2], c.boot, 5.8) + solid(l[2], foot, c.boot, 4.6);
   }).join('');
-  const arms = q.A.map(a => limb(a[0], a[1], INK, 5.6 + ink * 2) + limb(a[1], a[2], INK, 4.6 + ink * 2) + limb(a[0], a[1], SKIN, 5.6) + limb(a[1], a[2], SKIN, 4.6) + limb(part(a[1], a[2], .55), part(a[1], a[2], .8), c.band, 4.8)
+  const arms = q.A.map(a => limb(a[0], a[1], INK, 5.6 + ink * 2) + limb(a[1], a[2], INK, 4.6 + ink * 2) + solid(a[0], a[1], SKIN, 5.6) + solid(a[1], a[2], SKIN, 4.6) + limb(part(a[1], a[2], .55), part(a[1], a[2], .8), c.band, 4.8)
     + `<circle cx="${a[2][0]}" cy="${a[2][1]}" r="3" fill="${c.fist}" stroke="${INK}" stroke-width="${ink * .8}"/>`).join('');
   const armour = who === 'goku' ? `<path d="M${at(q.s, 4, -1)}L${at(q.s, 0, 5.5)} ${at(q.s, -4, -1)}Z" fill="${c.trim}"/>` : `<path d="M${at(q.s, W, -1)}L${at(q.s, W * .5, -1)} ${at(q.s, W * .75, 4)}ZM${at(q.s, -W, -1)}L${at(q.s, -W * .5, -1)} ${at(q.s, -W * .75, 4)}ZM${at(q.p, w * .7, -6)}L${at(q.p, -w * .7, -6)} ${at(q.p, -w * .7, -3.6)} ${at(q.p, w * .7, -3.6)}Z" fill="${c.trim}"/>`;
-  return `<g fill="none" stroke="${INK}" stroke-width="${ink}" stroke-linecap="round" stroke-linejoin="round">${gear(q.back)}${legs}${limb(q.s, [hx, hy], INK, 4.4 + ink * 2)}${limb(q.s, [hx, hy], SHADE, 4.4)}<path d="M${at(q.s, W, -1)}L${at(q.s, W * .96, 5)} ${at(q.p, w, 0)} ${at(q.p, w * .9, 2.5)} ${at(q.p, -w * .9, 2.5)} ${at(q.p, -w, 0)} ${at(q.s, -W * .96, 5)} ${at(q.s, -W, -1)}Z" fill="${c.chest}"/><g stroke="none">${armour}</g><path d="M${at(q.p, w, 0)}L${at(q.p, -w, 0)}" stroke="${c.trim}" stroke-width="2.6" stroke-linecap="butt"/><g transform="translate(${hx} ${hy}) rotate(${tilt})">${fighterHead(who, gold)}</g>${arms}${gear(q.front)}</g>`;
+  const body = `M${at(q.s, W, -1)}L${at(q.s, W * .96, 5)} ${at(q.p, w, 0)} ${at(q.p, w * .9, 2.5)} ${at(q.p, -w * .9, 2.5)} ${at(q.p, -w, 0)} ${at(q.s, -W * .96, 5)} ${at(q.s, -W, -1)}Z`, clip = `c-${pose}-${kit}-${who}${gold ? 1 : 0}`, k = n[0] + n[1] > 0 ? 1 : -1;
+  // On the body: its own shaded side, then contact shadows where the arms and chin sit against it.
+  const shade = `<clipPath id="${clip}"><path d="${body}"/></clipPath><g clip-path="url(#${clip})"><path stroke="none" fill="${DARK}" d="M${at(q.s, W * .42 * k, -2)}L${at(q.p, w * .3 * k, 3)} ${at(q.p, W * 1.3 * k, 3)} ${at(q.s, W * 1.3 * k, -2)}Z"/>${q.A.map(a => `<path d="M${a[0][0] + 1.3} ${a[0][1] + 1.8}L${a[1][0] + 1.3} ${a[1][1] + 1.8}L${a[2][0] + 1.3} ${a[2][1] + 1.8}" stroke="${CONTACT}" stroke-width="${5.6 + ink * 2}"/>`).join('')}<ellipse cx="${hx + .8}" cy="${hy + 1.5}" rx="8" ry="9.500" fill="${CONTACT}" stroke="none"/></g>`;
+  const low = [...q.L.map(l => l[2]), ...q.A.map(a => a[2]), q.p].filter(p => p[1] > 46).map(p => p[0]), feet = low.length ? [...low, q.p[0]] : [q.s[0], q.p[0]], mid = (Math.min(...feet) + Math.max(...feet)) / 2 + 3, wide = (Math.max(...feet) - Math.min(...feet)) / 2 + 9;
+  const ground = `<g fill="rgba(14,14,44,.1)" stroke="none">${[1, .8, .6].map(z => `<ellipse cx="${mid}" cy="61.300" rx="${(wide * z).toFixed(1)}" ry="${(2.7 * z).toFixed(1)}"/>`).join('')}</g>`;
+  return `<g fill="none" stroke="${INK}" stroke-width="${ink}" stroke-linecap="round" stroke-linejoin="round">${ground}${gold ? `<g transform="translate(${hx < 14 ? -4 : 0})">${AURA}</g>` : ''}${gear(q.back)}${legs}${limb(q.s, [hx, hy], INK, 4.4 + ink * 2)}${limb(q.s, [hx, hy], SHADE, 4.4)}<path d="${body}" fill="${c.chest}"/><g stroke="none">${armour}</g>${shade}<path d="M${at(q.p, w, 0)}L${at(q.p, -w, 0)}" stroke="${c.trim}" stroke-width="2.6" stroke-linecap="butt"/><g transform="translate(${hx} ${hy}) rotate(${tilt})">${fighterHead(who)}</g>${arms}${gear(q.front)}</g>`;
 }
 // Each drawing is made once and then reused, so long lists stay quick.
 const drawnBox = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg')), drawn = new Set();
 drawnBox.setAttribute('width', 0); drawnBox.setAttribute('height', 0); drawnBox.setAttribute('aria-hidden', 'true'); drawnBox.style.position = 'absolute';
 function fighter(n, x, who, gold) {
   const pose = poseOf(n, x?.m), kit = kitOf(x?.q), id = `f-${pose}-${kit}-${who}${gold ? '-gold' : ''}`;
-  if (!drawn.has(id)) { drawn.add(id); drawnBox.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="${POSES[pose].h[0] < 14 ? '-9 -5 73 73' : '-3 -7 70 71'}">${drawFighter(pose, kit, who, gold)}</symbol>`); }
+  if (!drawn.has(id)) { drawn.add(id); drawnBox.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="${POSES[pose].h[0] < 14 ? '-13 -8 78 78' : '-7 -13 78 78'}">${drawFighter(pose, kit, who, gold)}</symbol>`); }
   return `<svg class="art" aria-hidden="true"><use href="#${id}"/></svg>`;
 }
