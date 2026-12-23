@@ -154,3 +154,16 @@ dialog.tall { height: 90dvh; padding-bottom: 0; } dialog::backdrop { background:
 .read { width: 46%; }
 .hero { height: 250px; } .hero .read { top: 16px; } .big .dbz { height: 56px; } .form { margin-top: 3px; }
 .bar.live { height: calc(192px + max(0px, env(safe-area-inset-top) - 12px)); } .says { margin-top: 2px; }
+/* Fighter tiles, body map, advanced statistics */
+.tile { width: 50px; height: 50px; border-radius: 15px; } .tile .ball { width: 34px; } .tile.face { overflow: hidden; background: color-mix(in srgb, var(--g) 34%, #17171b); } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.calicon { width: 32px; height: 32px; flex: none; }
+.band { height: 178px; } .band .read { width: 52%; top: auto; bottom: 18px; } .band h1 { font-size: 22px; line-height: 1.15; } .bandball { position: absolute; right: 26px; top: 34px; } .bandball .ball { width: 110px; height: 110px; }
+.bodymap { display: block; width: 100%; max-height: 300px; margin-top: 8px; } .heat { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 8px 0 4px; } .heat i { width: 22px; height: 10px; border-radius: 3px; } .heat span { margin: 0 4px; }
+.quad { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; } .quad b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; } .delta { font-size: 13px; color: var(--mute); font-weight: 700; } .delta.up { color: #24702f; }
+.radar { display: block; width: 100%; } .radar text { font: 13px "Instrument Sans", sans-serif; fill: var(--mute); } .legend { display: flex; align-items: center; justify-content: center; gap: 7px; } .legend i { width: 14px; height: 10px; border-radius: 3px; } .legend .dash { height: 0; border-top: 2px dashed #8b8b91; border-radius: 0; margin-left: 10px; }
+.bare .seg { background: var(--p); } .card .chips.inset { margin: 0 -18px 6px; padding: 0 18px; }
+.item > .ball { flex: none; } .item > .i { color: var(--mute); }
+.reps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; } .reps div { background: var(--well); border-radius: 14px; padding: 9px 12px; } .reps b { display: block; font-size: 17px; } .reps span { font-size: 13px; }
+.how { margin: 8px 0 14px; padding-left: 20px; display: grid; gap: 7px; }
+.year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 16px; margin-top: 12px; } .mini7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 4px; } .mini7 i { aspect-ratio: 1; border-radius: 3px; } .mini7 .no { visibility: hidden; }
+.plan { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 10px; text-align: center; } .plan div { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 7px 0; border-radius: 14px; min-width: 0; } .plan .now { background: var(--well); } .plan span { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .plan > div > i { width: 10px; height: 10px; margin: 12px; border-radius: 50%; background: #dcdcd8; }

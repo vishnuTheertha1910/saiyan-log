@@ -181,4 +181,60 @@ const TEMPLATES = [
   ['Lower body', 'Everything below the waist', ['Squat (Barbell)', 'Hip Thrust (Barbell)', 'Lying Leg Curl (Machine)', 'Walking Lunge (Dumbbell)', 'Seated Calf Raise (Machine)', 'Hanging Leg Raise']],
   ['Full body', 'One session for everything', ['Squat (Barbell)', 'Bench Press (Barbell)', 'Bent Over Row (Barbell)', 'Overhead Press (Barbell)', 'Romanian Deadlift (Barbell)', 'Plank']],
 ];
-if (typeof module !== 'undefined') module.exports = { EXERCISES, score, compare, bestOf, oneRepMax, volume, buildRecords, judge, nextLift, plates, warmups, parseCSV, fromHevyCSV, fromHevyAPI, mergeWorkouts, stage, searchExercises, streak, estimate, TEMPLATES, dayKey, monthKey };
+// Which other muscles an exercise also works. First match wins; the main muscle is left out.
+const HELP = [[/leg curl|hamstrings curl|wrist|straight arm|pullover|crossover|leg extension/i, []], [/upright row/i, ['Traps', 'Biceps']], [/sumo deadlift|romanian|straight leg|stiff leg|good morning/i, ['Hamstrings', 'Glutes', 'Back']], [/deadlift/i, ['Back', 'Glutes', 'Hamstrings', 'Traps']], [/thruster/i, ['Quads', 'Shoulders', 'Glutes']], [/squat|lunge|leg press|step up|sled/i, ['Quads', 'Glutes', 'Hamstrings']], [/hip thrust|glute bridge|pull through|swing|glute ham/i, ['Glutes', 'Hamstrings']], [/face pull|reverse fly|rear delt|pull apart/i, ['Shoulders', 'Traps']], [/pull up|chin up|pulldown|muscle up|\brow\b/i, ['Back', 'Biceps']], [/handstand push|pike push|overhead press|shoulder press|arnold|push press|landmine press|z press|viking|bradford/i, ['Shoulders', 'Triceps']], [/bench press|chest press|push up|\bdip\b|dip machine|floor press|hex press|jm press|spoto/i, ['Chest', 'Triceps', 'Shoulders']], [/curl/i, ['Biceps', 'Forearms']], [/shrug|farmers/i, ['Traps', 'Forearms']]];
+const helpers = (n, main) => ['Cardio', 'Full body', 'Other', 'Abs'].includes(main) ? [] : (HELP.find(([re]) => re.test(n))?.[1] || []).filter(m => m !== main);
+// Working sets for each muscle. A helping muscle gets half a set, the way Hevy counts.
+function muscleSets(workouts, muscleOf) {
+  const out = {};
+  for (const w of workouts) for (const e of w.ex) {
+    const n = e.sets.filter(s => s.t !== 'w' && s.done !== false).length, m = muscleOf(e.n);
+    if (!n) continue;
+    out[m] = (out[m] || 0) + n;
+    for (const h of helpers(e.n, m)) out[h] = (out[h] || 0) + n / 2;
+  }
+  return out;
+}
+const totals = list => list.reduce((t, w) => { t.n++; t.time += Math.max(0, w.end - w.start); t.vol += volume(w.ex); for (const e of w.ex) for (const s of e.sets) if (s.t !== 'w' && s.done !== false) { t.sets++; t.reps += s.r || 0; } return t; }, { n: 0, time: 0, vol: 0, sets: 0, reps: 0 });
+// Heaviest weight ever done for each number of reps, up to 20.
+function setRecords(sessions) {
+  const best = new Map();
+  for (const s of sessions) for (const x of s.sets) if (x.t !== 'w' && x.done !== false && x.r > 0 && x.r <= 20 && x.w > (best.get(x.r)?.w || 0)) best.set(x.r, { r: x.r, w: x.w, at: s.at });
+  return [...best.values()].sort((a, b) => a.r - b.r);
+}
+// Short technique notes, by movement. First match wins.
+const HOW = [
+  [/leg curl|hamstrings curl/i, ['Line your knees up with the pivot, or anchor your heels.', 'Curl by bending only the knees. Keep your hips down.', 'Lower slowly until your legs are almost straight.']],
+  [/leg extension/i, ['Set the pad just above your ankles and your knees at the pivot.', 'Straighten your legs and pause for a moment at the top.', 'Lower under control.']],
+  [/calf|tibialis/i, ['Start with a full stretch at the ankle.', 'Rise as high as you can and pause.', 'Lower slowly. Do not bounce.']],
+  [/wrist|gripper|pinch/i, ['Rest your forearms so only your hands move.', 'Curl or squeeze through the full range.', 'Lower slowly to a stretch.']],
+  [/romanian|straight leg|stiff leg|good morning/i, ['Stand tall with soft knees and the weight close to your legs.', 'Push your hips back with a flat back until your hamstrings are tight.', 'Drive your hips forward to stand. Do not lean back.']],
+  [/deadlift/i, ['Stand with the bar over the middle of your feet and grip it.', 'Brace, flatten your back and take the slack out of the bar.', 'Push the floor away, keeping the bar against your legs.', 'Lower with your hips first, then your knees.']],
+  [/leg press/i, ['Place your feet about shoulder width on the plate.', 'Lower until your knees are well bent, with your lower back flat on the pad.', 'Press through your whole foot. Do not lock your knees hard.']],
+  [/lunge|split squat|step up/i, ['Take a stance long enough to keep your front heel down.', 'Lower straight down with your knee following your toes.', 'Push through the front foot to come up.']],
+  [/squat|thruster/i, ['Set your feet about shoulder width, toes slightly out. Take a breath and brace.', 'Sit down between your hips, knees following your toes.', 'Go as deep as you can with a flat back, then drive up through your whole foot.']],
+  [/hip thrust|glute bridge|frog pump/i, ['Rest your upper back on the bench or floor, feet flat.', 'Tuck your chin and drive your hips up until your body is level.', 'Squeeze your glutes, then lower slowly.']],
+  [/swing|pull through/i, ['Hinge at the hips with a flat back.', 'Snap your hips forward. Your arms only guide the weight.', 'Let it swing back between your legs and repeat.']],
+  [/handstand push|pike push/i, ['Stack your hands, shoulders and hips as straight as you can.', 'Lower your head slowly towards the floor.', 'Press up until your arms are straight.']],
+  [/glute kickback|donkey kick|hydrant|abduction|clamshell|band walk/i, ['Brace so your hips stay still.', 'Move only the working leg, leading from the hip.', 'Pause at the end, then return slowly.']],
+  [/straight arm|pullover/i, ['Keep a slight bend in your elbows that does not change.', 'Pull in an arc using your lats.', 'Return slowly until you feel a stretch.']],
+  [/pulldown/i, ['Sit with your thighs held down and grip the bar.', 'Pull your elbows down towards your ribs, chest up.', 'Let the bar rise slowly until your arms are straight.']],
+  [/pull up|chin up|muscle up/i, ['Hang with straight arms and brace.', 'Pull your elbows down until your chin passes the bar.', 'Lower all the way under control.']],
+  [/upright row/i, ['Hold the weight a little wider than your shoulders.', 'Lift your elbows out to the side, no higher than your shoulders.', 'Lower slowly.']],
+  [/shrug/i, ['Stand tall with straight arms.', 'Lift your shoulders straight up towards your ears and pause.', 'Lower slowly to a full stretch.']],
+  [/\brow\b/i, ['Set a flat back and let your arms hang long.', 'Pull your elbows back and squeeze your shoulder blades together.', 'Lower slowly without rounding your back.']],
+  [/face pull|reverse fly|rear delt|pull apart/i, ['Use a light weight and keep your shoulders down.', 'Move your arms out and back, leading with your elbows.', 'Pause, then return slowly.']],
+  [/lateral raise|front raise|y raise/i, ['Stand tall with a slight bend in your elbows.', 'Raise your arms to shoulder height without swinging.', 'Lower slower than you lifted.']],
+  [/fly|crossover|pec deck/i, ['Keep a slight bend in your elbows.', 'Bring your arms together as if hugging a tree.', 'Open slowly until you feel a stretch in your chest.']],
+  [/close grip|jm press/i, ['Grip about shoulder width.', 'Lower to your lower chest with your elbows close to your sides.', 'Press up until your arms are straight.']],
+  [/bench press|chest press|floor press|hex press|spoto/i, ['Pull your shoulder blades back and down. Keep your feet flat.', 'Lower under control to mid chest, elbows slightly tucked.', 'Press up until your arms are straight. Use a spotter or safety bars when it is heavy.']],
+  [/push up/i, ['Hands a little wider than your shoulders, body in one straight line.', 'Lower until your chest is just above the floor.', 'Push up without letting your hips sag.']],
+  [/dip/i, ['Start with straight arms and your shoulders down.', 'Lower until your upper arms are about level with the floor.', 'Press up. Stop if the front of your shoulder hurts.']],
+  [/overhead press|shoulder press|arnold|push press|landmine press|z press|viking|bradford/i, ['Start with the weight at shoulder height. Brace and squeeze your glutes.', 'Press overhead without leaning back.', 'Finish with your arms by your ears, then lower to your shoulders.']],
+  [/tricep|skullcrusher|tate/i, ['Keep your upper arms still.', 'Straighten your elbows fully and squeeze.', 'Bend slowly until you feel a stretch.']],
+  [/curl/i, ['Stand tall with your elbows by your sides.', 'Curl without swinging or moving your elbows forward.', 'Lower slowly until your arms are straight.']],
+  [/plank|hold|hollow|dead bug|pallof/i, ['Brace as if someone is about to push you.', 'Keep your ribs down and your lower back from arching.', 'Breathe steadily. Stop when your position slips.']],
+  [/crunch|sit up|raise|twist|toes to bar|v up|wheel|chop|rotation|side bend|flutter|scissor|heel taps|jackknife|climber/i, ['Brace your stomach before you move.', 'Move slowly and use your abs, not momentum.', 'Return under control and keep your lower back from arching.']],
+];
+const howTo = n => HOW.find(([re]) => re.test(n))?.[1] || null;
+if (typeof module !== 'undefined') module.exports = { EXERCISES, score, compare, bestOf, oneRepMax, volume, buildRecords, judge, nextLift, plates, warmups, parseCSV, fromHevyCSV, fromHevyAPI, mergeWorkouts, stage, searchExercises, streak, estimate, TEMPLATES, dayKey, monthKey, helpers, muscleSets, totals, setRecords, howTo };
