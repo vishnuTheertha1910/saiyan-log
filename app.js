@@ -521,7 +521,7 @@ const ON = {
   saveMeasure: () => { const m = { at: Date.now() }; for (const k of ['kg', 'fat', 'waist']) { const v = parseFloat($('#bm-' + k).value.replace(',', '.')); if (v > 0) m[k] = v; } if (Object.keys(m).length < 2) return toast('Fill in at least one number'); S.measures.push(m); save(); sheet.close(); draw(true); }, dropMeasure: a => { S.measures = S.measures.filter(m => m.at !== +a); save(); draw(true); },
   pics: () => { chosen = 0; drawPics(); }, pickPics: () => choose('pics', 'image/*', true), replacePic: () => choose('replace', 'image/*'), choosePic: a => { chosen = +a; drawPics(); }, dropPic: () => { P[S.set.who].splice(chosen, 1); picsChanged(); },
   movePic: a => { const l = P[S.set.who], j = chosen + +a; [l[chosen], l[j]] = [l[j], l[chosen]]; chosen = j; picsChanged(); },
-  settings: settingsSheet, export: exportFile, import: () => choose('data', '.json,.csv,application/json,text/csv'), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
+  settings: settingsSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
 };
 function picsChanged() { savePics(); lastPic = {}; drawPics(); draw(true); if (ed) drawEditor(); }
 document.addEventListener('click', e => { if (e.target === sheet) return sheet.close(); const b = e.target.closest('[data-do]'); if (b && !b.disabled) ON[b.dataset.do]?.(b.dataset.a, b.dataset.b, b.dataset.c); });
