@@ -84,7 +84,7 @@ const PAGES = {
       ${l.length ? `<section class="card">${totalsRow(totals(l), b.length ? totals(b) : null)}</section><section class="card"><h2>${count(prs.length, 'all-time PR')}</h2>${prs.map(([n, at, s]) => `<button class="item row" data-do="detail" data-a="${esc(n)}">${tile(n, true)}<span class="grow"><b>${esc(n)}</b><br><span class="mute small">${dayText(at)}</span></span><b>${setText(s, kindOf(n))}</b></button>`).join('') || '<p class="mute small" style="padding:8px 0">No new records this month.</p>'}</section><section class="card"><h2>Muscles trained</h2>${bodyMap(sets)}${muscleBars(sets)}</section><section class="card"><h2>Most done</h2>${tally(l).slice(0, 5).map(tallyRow).join('')}</section>` : `<p class="empty">No workouts in ${MON[m]}.</p>`}`;
   },
   year() {
-    const day = new Map(); for (const w of S.workouts) { const k = dayKey(w.start); day.set(k, (day.get(k) || 0) + volume(w.ex)); }
+    const day = new Map(); for (const w of S.workouts) { const k = dayOf(w); day.set(k, (day.get(k) || 0) + volume(w.ex)); }
     const hi = Math.max(...day.values(), 1), years = [...new Set([new Date().getFullYear(), ...S.workouts.map(w => new Date(w.start).getFullYear())])].sort((a, b) => b - a), byDow = Array(7).fill(0); for (const w of S.workouts) byDow[(new Date(w.start).getDay() + 6) % 7]++;
     const most = Math.max(...byDow, 1);
     return `${pageHead('Consistency')}${years.map(y => { const months = MON.map((name, m) => { const lead = (new Date(y, m, 1).getDay() + 6) % 7, len = new Date(y, m + 1, 0).getDate(); return `<div><span class="small mute">${name.slice(0, 3)}</span><div class="mini7">${'<i class="no"></i>'.repeat(lead)}${Array.from({ length: len }, (_, i) => { const v = day.get(dayKey(new Date(y, m, i + 1))); return `<i style="background:${v === undefined ? HEAT[0] : HEAT[Math.max(1, Math.ceil(v / hi * 4))]}"></i>`; }).join('')}</div></div>`; }).join(''), n = [...day.keys()].filter(k => k.startsWith(y + '-')).length; return `<section class="card"><h2>${y}</h2><p class="mute small">${count(n, 'day')} trained. Brighter means more weight lifted.</p><div class="year">${months}</div></section>`; }).join('')}<section class="card"><h2>Days you train</h2>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<div class="hbar"><span>${d}</span><i style="width:${byDow[i] / most * 100}%"></i><b>${byDow[i]}</b></div>`).join('')}</section>`;
@@ -150,7 +150,7 @@ async function shareCard(w) {
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
 let X = []; // progress photos
-const saveShots = () => store('shots', X).catch(failed);
+const saveShots = () => blocked ? Promise.resolve(failed()) : store('shots', X).catch(failed);
 async function addShot(file) { const b = await createImageBitmap(file), k = Math.min(1, 1000 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); X.push({ at: Math.max(Date.now(), ...X.map(x => x.at + 1)), src: c.toDataURL('image/jpeg', .82) }); }
 const MORE = {
   page: a => { sub = { page: a }; draw(); }, span: a => { span = +a; draw(true); }, trend: a => { trend = a; draw(true); }, muscle: a => { muscle = a; const l = main.querySelector('.chips').scrollLeft; draw(true); main.querySelector('.chips').scrollLeft = l; }, bodyWeek: a => { bodyWeek = Math.max(0, bodyWeek + +a); draw(true); },

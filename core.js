@@ -31,17 +31,23 @@ const EXERCISES = Object.entries(LIBRARY).flatMap(([m, text]) => text.split(';')
 const round = n => Math.round(n * 100) / 100;
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const monthKey = t => dayKey(t).slice(0, 7);
+// The day a workout belongs to is fixed when it is logged, so travelling does not move it.
+const dayOf = w => w.day || dayKey(w.start);
+const soundEx = ex => Array.isArray(ex) && ex.every(e => e && typeof e.n === 'string' && Array.isArray(e.sets) && e.sets.every(s => s && typeof s === 'object'));
+const soundWorkout = w => !!w && Number.isFinite(w.start) && Number.isFinite(w.end) && soundEx(w.ex);
 // What counts as better, most important number first. Heavier wins, then more reps.
 function score(s, kind) {
   if (kind === 'reps') return [s.r || 0, 0];
   if (kind === 'time') return [s.d || 0, s.w || 0];
-  if (kind === 'dist') return [s.m || 0, -(s.d || 0)];
+  if (kind === 'dist') return s.m > 0 ? [s.m, -(s.d || 0)] : [0, s.d || 0]; // no distance entered: longer is better
   if (kind === 'assist') return [-(s.w || 0), s.r || 0];
   return [s.w || 0, s.r || 0];
 }
 const compare = (a, b, kind) => { const x = score(a, kind), y = score(b, kind); return x[0] - y[0] || x[1] - y[1]; };
 const counts = (s, kind) => s.done !== false && s.t !== 'w' && (kind === 'time' ? s.d > 0 : kind === 'dist' ? s.m > 0 || s.d > 0 : s.r > 0);
-const bestOf = (sets, kind) => sets.filter(s => counts(s, kind)).reduce((a, b) => !a || compare(b, a, kind) > 0 ? b : a, null);
+// An assisted set with the help left blank is kept but cannot be a record.
+const ranked = (s, kind) => counts(s, kind) && (kind !== 'assist' || s.w != null);
+const bestOf = (sets, kind) => sets.filter(s => ranked(s, kind)).reduce((a, b) => !a || compare(b, a, kind) > 0 ? b : a, null);
 const oneRepMax = s => !(s.r > 0) || s.r > 10 ? 0 : s.r === 1 ? s.w : s.w * (1 + s.r / 30); // Epley; poor above 10 reps
 const volume = ex => ex.reduce((sum, e) => sum + e.sets.reduce((v, s) => v + (s.done === false || s.t === 'w' ? 0 : (s.w || 0) * (s.r || 0)), 0), 0);
 
@@ -55,14 +61,14 @@ function buildRecords(workouts, kindOf) {
       const kind = kindOf(n), top = bestOf(sets, kind);
       if (!top) continue;
       const rec = by.get(n) || { kind, sessions: [], allTimePR: null, monthlyPR: {} };
-      const set = { ...top, at: w.start }, month = monthKey(w.start);
+      const day = dayOf(w), set = { ...top, at: w.start }, month = day.slice(0, 7);
       if (rec.allTimePR) {
         const diff = compare(top, rec.allTimePR, kind);
         if (diff >= 0) marks.set(`${w.id}|${n}`, diff > 0 ? 'pr' : 'match');
         if (diff > 0) rec.allTimePR = set;
       } else rec.allTimePR = set;
       if (!rec.monthlyPR[month] || compare(top, rec.monthlyPR[month], kind) > 0) rec.monthlyPR[month] = set;
-      rec.sessions.push({ id: w.id, at: w.start, sets, top });
+      rec.sessions.push({ id: w.id, at: w.start, day, sets, top });
       by.set(n, rec);
     }
   }
@@ -70,7 +76,7 @@ function buildRecords(workouts, kindOf) {
 }
 // What to say when a set is logged. Both records exclude the set itself.
 function judge(set, kind, allTimePR, monthlyPR) {
-  if (!counts({ ...set, done: true }, kind) || !allTimePR) return null;
+  if (!ranked({ ...set, done: true }, kind) || !allTimePR) return null;
   const all = compare(set, allTimePR, kind);
   if (all > 0) return 'pr';
   if (!all) return 'match';
@@ -129,10 +135,11 @@ function fromHevyCSV(text) {
 }
 const KEEP = ['w', 'r', 'd', 'm', 'rpe'];
 const fromHevyAPI = w => ({ id: w.id, title: w.title.replace(/\s*[\u2600-\u27bf\u{1f300}-\u{1faff}]\ufe0f?/gu, ''), start: Date.parse(w.start_time), end: Date.parse(w.end_time), note: w.description || '', ex: w.exercises.map(e => ({ n: e.title, note: e.notes || '', ss: e.superset_id, sets: e.sets.map(s => { const o = { t: TYPE_IN[s.type] || 'n', done: true, w: s.weight_kg, r: s.reps, d: s.duration_seconds, m: s.distance_meters, rpe: s.rpe }; for (const k of KEEP) if (o[k] == null) delete o[k]; return o; }) })) });
-// Adds only workouts that are not here yet, matched by start minute.
+// Adds only workouts that are not here yet: same id, or same start minute with the same title or a shared exercise.
 function mergeWorkouts(mine, more) {
-  const have = new Set(mine.map(w => Math.floor(w.start / 6e4)));
-  const fresh = more.filter(w => !have.has(Math.floor(w.start / 6e4)));
+  const minute = w => Math.floor(w.start / 6e4), at = Map.groupBy ? Map.groupBy(mine, minute) : mine.reduce((m, w) => m.set(minute(w), [...(m.get(minute(w)) || []), w]), new Map()), ids = new Set(mine.map(w => w.id));
+  const same = (a, b) => a.title === b.title || a.ex.some(e => b.ex.some(x => x.n === e.n));
+  const fresh = more.filter(w => !ids.has(w.id) && !(at.get(minute(w)) || []).some(x => same(x, w)));
   return { all: [...mine, ...fresh], added: fresh.length };
 }
 // How far through the pictures a workout is: 0 at the start, last picture when every set is done.
@@ -165,7 +172,7 @@ function searchExercises(list, text, uses = () => 0) {
 // Weeks in a row with at least one workout. This week may still be empty.
 function streak(workouts, now) {
   const week = t => { const d = new Date(t); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dayKey(d); };
-  const have = new Set(workouts.map(w => week(w.start))), d = new Date(now); let n = 0;
+  const have = new Set(workouts.map(w => week(w.day ? w.day + 'T12:00' : w.start))), d = new Date(now); let n = 0;
   if (!have.has(week(d))) d.setDate(d.getDate() - 7);
   while (have.has(week(d))) { n++; d.setDate(d.getDate() - 7); }
   return n;
@@ -204,6 +211,23 @@ function setRecords(sessions) {
 }
 // Short technique notes, by movement. First match wins.
 const HOW = [
+  [/external rotation|internal rotation/i, ['Tuck your elbow against your side, bent at a right angle.', 'Turn only your forearm, slowly, with a light weight.', 'Return under control without moving your elbow.']],
+  [/glute ham/i, ['Lock your feet in and start with your body upright from the knees.', 'Lower forward slowly, hips straight and glutes tight.', 'Pull yourself back up with your hamstrings.']],
+  [/svend/i, ['Squeeze the plate between your palms at chest height.', 'Press it straight out without easing the squeeze.', 'Bring it back slowly to your chest.']],
+  [/rack pull/i, ['Set the bar on pins at about knee height and grip it.', 'Brace, flatten your back and take the slack out of the bar.', 'Drive your hips forward to stand tall, then lower to the pins.']],
+  [/reverse hyper/i, ['Lie face down with your hips at the edge and hold on.', 'Raise your legs behind you until they are level with your body.', 'Lower slowly without swinging.']],
+  [/back extension/i, ['Set the pad just below your hip bones, heels held.', 'Fold forward at the hips with a flat back.', 'Rise until your body is straight. Do not lean back past that.']],
+  [/superman/i, ['Lie face down with your arms stretched out in front.', 'Lift your arms, chest and legs a little off the floor.', 'Pause, then lower slowly.']],
+  [/cuban/i, ['Use a light weight. Lift your elbows to shoulder height.', 'Turn your forearms up until your hands point at the ceiling.', 'Press overhead, then reverse each step slowly.']],
+  [/bus driver/i, ['Hold a plate straight out at shoulder height.', 'Turn it slowly to one side, then the other, like a wheel.', 'Keep your shoulders down and your body still.']],
+  [/farmers/i, ['Pick up the weights with a flat back and stand tall.', 'Walk with short, quick steps, shoulders back.', 'Set them down with your legs, not your back.']],
+  [/dead hang|towel hang/i, ['Grip the bar or towels firmly with straight arms.', 'Keep your shoulders slightly pulled down and breathe.', 'Step down before your grip gives way.']],
+  [/box jump/i, ['Stand about a foot away from the box, feet hip width.', 'Dip, swing your arms and jump.', 'Land softly on your whole foot with bent knees, then step down.']],
+  [/wall sit/i, ['Lean your back flat against a wall.', 'Slide down until your thighs are about level with the floor.', 'Hold, breathing steadily, with your knees over your ankles.']],
+  [/sled/i, ['Grip the sled with a flat back and lean into it.', 'Push through the floor with strong steps.', 'Keep your hips low and your steps even.']],
+  [/hip adduction/i, ['Brace and start with your legs apart.', 'Squeeze your legs together from the inner thigh.', 'Open slowly until you feel a gentle stretch.']],
+  [/dragon flag/i, ['Lie on a bench and hold it firmly behind your head.', 'Raise your body in one straight line from your shoulders.', 'Lower slowly without bending at the hips.']],
+  [/landmine 180/i, ['Hold the end of the bar at chest height with both hands.', 'Swing it in an arc to one hip, turning your feet with it.', 'Brace, then bring it across to the other side.']],
   [/leg curl|hamstrings curl/i, ['Line your knees up with the pivot, or anchor your heels.', 'Curl by bending only the knees. Keep your hips down.', 'Lower slowly until your legs are almost straight.']],
   [/leg extension/i, ['Set the pad just above your ankles and your knees at the pivot.', 'Straighten your legs and pause for a moment at the top.', 'Lower under control.']],
   [/calf|tibialis/i, ['Start with a full stretch at the ankle.', 'Rise as high as you can and pause.', 'Lower slowly. Do not bounce.']],
@@ -237,4 +261,4 @@ const HOW = [
   [/crunch|sit up|raise|twist|toes to bar|v up|wheel|chop|rotation|side bend|flutter|scissor|heel taps|jackknife|climber/i, ['Brace your stomach before you move.', 'Move slowly and use your abs, not momentum.', 'Return under control and keep your lower back from arching.']],
 ];
 const howTo = n => HOW.find(([re]) => re.test(n))?.[1] || null;
-if (typeof module !== 'undefined') module.exports = { EXERCISES, score, compare, bestOf, oneRepMax, volume, buildRecords, judge, nextLift, plates, warmups, parseCSV, fromHevyCSV, fromHevyAPI, mergeWorkouts, stage, searchExercises, streak, estimate, TEMPLATES, dayKey, monthKey, helpers, muscleSets, totals, setRecords, howTo };
+if (typeof module !== 'undefined') module.exports = { dayOf, soundEx, soundWorkout, EXERCISES, score, compare, bestOf, oneRepMax, volume, buildRecords, judge, nextLift, plates, warmups, parseCSV, fromHevyCSV, fromHevyAPI, mergeWorkouts, stage, searchExercises, streak, estimate, TEMPLATES, dayKey, monthKey, helpers, muscleSets, totals, setRecords, howTo };

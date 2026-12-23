@@ -10,11 +10,29 @@ const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[
 /* ---------- Saving: everything stays in this browser ---------- */
 const db = new Promise((ok, no) => { const q = indexedDB.open('saiyan', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const load = async k => { const d = await db; return new Promise((ok, no) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
-const store = async (k, v) => { const d = await db; return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); };
+const chan = 'BroadcastChannel' in window ? new BroadcastChannel('saiyan') : null; // tells other open copies of the app
+const write = async work => { const d = await db; return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); work(t.objectStore('kv')); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); };
+const store = (k, v) => write(kv => kv.put(v, k)).then(() => chan?.postMessage(k));
 let warned = false;
-const failed = () => { if (!warned) toast('Nothing is being saved in this window. Export a backup from Settings if you need this data.'); warned = true; };
-const save = () => store('state', S).catch(failed);
-const savePics = () => store('pics', P).catch(failed);
+const failed = () => { if (!warned) toast(blocked ? 'Your saved data could not be opened, so nothing is being saved. Close the app and open it again.' : 'Nothing is being saved in this window. Export a backup from Settings if you need this data.'); warned = true; };
+let rev = 0, blocked = false; // rev counts saves; blocked: the saved data could not be read, so it must not be written over
+const save = () => blocked ? Promise.resolve(failed()) : write(kv => { const q = kv.get('state'); q.onsuccess = () => { if (q.result && (q.result.rev || 0) !== rev) adopt(q.result, true); kv.put({ ...S, rev: ++rev }, 'state'); }; }).then(() => chan?.postMessage('state')).catch(failed);
+const savePics = () => blocked ? Promise.resolve(failed()) : store('pics', P).catch(failed);
+// Takes in what another open copy saved. Unsaved work here is added to it, never dropped.
+function adopt(saved, mine) {
+  const was = S, has = (list, x) => list.some(y => y.id === x.id), extra = k => mine ? was[k].filter(x => !has(saved[k], x)) : [];
+  S = { ...clone(EMPTY), ...saved, set: { ...EMPTY.set, ...saved.set } }; rev = saved.rev || 0; delete S.rev;
+  S.workouts = [...S.workouts, ...extra('workouts')]; S.routines = [...S.routines, ...extra('routines')];
+  if (mine && was.active && !has(S.workouts, was.active)) S.active = was.active;
+  refresh();
+  if (ed?.mode === 'live') S.active ? ed.w = S.active : setTimeout(closeEditor);
+}
+if (chan) chan.onmessage = async ({ data }) => {
+  if (blocked) return;
+  const v = await load(data).catch(() => null); if (!v) return;
+  if (data === 'state') { if ((v.rev || 0) === rev) return; adopt(v); if (ed?.mode === 'live' && !K) drawEditor(); } else if (data === 'pics') P = { goku: [], vegeta: [], ...v }; else X = v;
+  if (!ed && !sheet.open) draw(true);
+};
 const EMPTY = { workouts: [], routines: [], custom: [], measures: [], active: null, set: { who: 'goku', rest: 120, bar: 20, bw: false, goal: 4, v: 2 } };
 let S = clone(EMPTY), P = { goku: [], vegeta: [] }, R, kinds;
 const kindOf = n => kinds.get(n)?.k || 'weight';
@@ -94,7 +112,7 @@ async function makeForms(i) {
 
 /* ---------- Calendar ---------- */
 let tab = 'cal', cal = { y: 0, m: 0, day: '', open: true }, sub = null;
-const onDay = key => S.workouts.filter(w => dayKey(w.start) === key).sort((a, b) => a.start - b.start);
+const onDay = key => S.workouts.filter(w => dayOf(w) === key).sort((a, b) => a.start - b.start);
 const markOf = (w, n) => R.marks.get(`${w.id}|${n}`);
 const prCount = w => new Set(w.ex.filter(e => markOf(w, e.n) === 'pr').map(e => e.n)).size;
 function pickDay(key) { const [y, m] = key.split('-').map(Number); Object.assign(cal, { y, m: m - 1, day: key }); }
@@ -201,7 +219,7 @@ function detailView(n) {
     <div class="seg" style="margin-top:10px">${[[90, '3 months'], [365, '1 year'], [0, 'All time']].map(([d, t]) => `<button data-do="range" data-a="${d}" aria-pressed="${range === d}">${t}</button>`).join('')}</div></section>
   ${recordCards(n, rec, k)}${howCard(n)}
   <section class="card"><h2>Best set each month</h2>${Object.entries(rec.monthlyPR).reverse().map(([mo, s]) => `<div class="item row"><span>${MON[+mo.slice(5) - 1]} ${mo.slice(0, 4)}</span><b>${setText(s, k)}</b></div>`).join('')}</section>
-  <section class="card"><h2>History</h2>${[...rec.sessions].reverse().slice(0, 40).map(s => `<button class="item row" data-do="goto" data-a="${dayKey(s.at)}"><span class="grow"><b>${dayText(s.at)}</b><br><span class="mute small">${s.sets.map(x => (x.t === 'w' ? 'warm-up ' : '') + setText(x, k)).join(', ')}</span></span></button>`).join('')}</section>`;
+  <section class="card"><h2>History</h2>${[...rec.sessions].reverse().slice(0, 40).map(s => `<button class="item row" data-do="goto" data-a="${s.day}"><span class="grow"><b>${dayText(s.at)}</b><br><span class="mute small">${s.sets.map(x => (x.t === 'w' ? 'warm-up ' : '') + setText(x, k)).join(', ')}</span></span></button>`).join('')}</section>`;
 }
 
 /* ---------- Charts ---------- */
@@ -238,7 +256,7 @@ function begin(title, ex, routine) {
   lastPic.live = 0; save(); openEditor();
 }
 function openEditor() { ed = { mode: 'live', w: S.active }; prShow = null; K = null; drawEditor(true); if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => wake = l).catch(() => {}); }
-function closeEditor() { ed = null; K = null; editor.hidden = true; editor.innerHTML = ''; wake?.release(); wake = null; draw(); }
+function closeEditor() { if (undo && (ed?.mode !== 'live' || !S.active)) { undo = null; $('.toast').classList.remove('on', 'act'); } ed = null; K = null; editor.hidden = true; editor.innerHTML = ''; wake?.release(); wake = null; draw(); setTimeout(offerUpdate); }
 function drawEditor(top) {
   const old = editor.querySelector('.scroll')?.scrollTop || 0, { mode, w } = ed, live = mode === 'live';
   editor.hidden = false; editor.classList.toggle('typing', !!K);
@@ -255,7 +273,7 @@ function drawEditor(top) {
 const local = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 16); };
 function stageHTML() {
   const w = S.active, total = w.ex.reduce((n, e) => n + e.sets.length, 0), done = doneSets(w), pr = prShow?.v === 'pr', q = total ? done / total : 0, form = formAt(q, pr), n = P[S.set.who].length || 1, glow = form?.glow || '#ffc83d';
-  const before = [...S.workouts].reverse().find(x => x.title === w.title), vol = volume(w.ex), left = w.restEnd && !(w.restHold > Date.now()) ? (w.restEnd - Date.now()) / 1000 : 0, month = MON[new Date().getMonth()];
+  const before = S.workouts.filter(x => x.title === w.title && x.start < w.start).reduce((a, b) => !a || b.start > a.start ? b : a, null), vol = volume(w.ex), left = w.restEnd && !(w.restHold > Date.now()) ? (w.restEnd - Date.now()) / 1000 : 0, month = MON[new Date().getMonth()];
   return `<div class="shot">${pr ? embers + '<div class="wave"><i></i><i></i></div>' : ''}${picture(q, pr, 'live')}</div>
     <div class="row top"><button class="round" data-do="hide" aria-label="Hide workout">${icon('down')}</button><input class="title" data-top="title" value="${esc(w.title)}" aria-label="Workout name"><button class="btn glow" style="--glow:${glow}" data-do="finish">Finish</button></div>
     ${left > 0 ? `<div class="resting"><span class="mute small">Rest</span><span class="num">${clock(Math.ceil(left))}</span><div class="row"><button data-do="rest" data-a="-15">−15</button><button data-do="rest" data-a="15">+15</button><button data-do="rest" data-a="skip">Skip</button></div></div>`
@@ -302,6 +320,7 @@ function pressKey(a) {
     if (b === '') delete s[k]; else if (k === 'd') s.d = +b.slice(0, -4) * 3600 + +b.slice(-4, -2) * 60 + +b.slice(-2); else s[k] = k === 'm' ? parseFloat(b) * 1000 : parseFloat(b);
   }
   field().value = K.buf != null && k !== 'd' ? K.buf : shown(s, k);
+  rejudge(K.e, K.s);
   if (ed.mode === 'live') save();
 }
 function nextField() {
@@ -312,7 +331,9 @@ function nextField() {
   if (to) K = { e: to[0], s: to[1], k: FIELDS[kindOf(ed.w.ex[to[0]].n)][0], buf: null }; else K = null;
   drawEditor();
 }
-function removeSet(i, j) { const e = ed.w.ex[i], [gone] = e.sets.splice(j, 1); K = null; editEx(); toast('Set deleted', () => { e.sets.splice(j, 0, gone); editEx(); }); }
+// Undo still works after the workout is hidden.
+const putBack = w => { if (ed?.w === w) editEx(); else { save(); draw(true); } };
+function removeSet(i, j) { const w = ed.w, e = w.ex[i], [gone] = e.sets.splice(j, 1); K = null; editEx(); toast('Set deleted', () => { e.sets.splice(j, 0, gone); putBack(w); }); }
 /* Swipe a set left to delete it. */
 let swipe = null;
 editor.addEventListener('pointerdown', ev => { const row = ev.target.closest('[data-row]'); swipe = row ? { row, x: ev.clientX, y: ev.clientY, on: false } : null; });
@@ -337,6 +358,18 @@ setInterval(() => {
   if (ed?.mode === 'live') { const el = editor.querySelector('.time'); if (el) el.textContent = t; const r = editor.querySelector('.resting .num'); if (r) { const left = a.restEnd ? (a.restEnd - Date.now()) / 1000 : 0; if (left > 0) r.textContent = clock(Math.ceil(left)); else $('#stage').innerHTML = stageHTML(); } }
   else { const el = $('.resume .num'); if (el) el.textContent = t; }
 }, 500);
+// Compares a set with history plus what is already ticked today.
+function verdict(w, e, s) {
+  const k = kindOf(e.n), today = w.ex.filter(x => x.n === e.n).flatMap(x => x.sets).filter(x => x.done && x !== s), rec = R.by.get(e.n);
+  const month = rec?.monthlyPR[monthKey(Date.now())], join = a => bestOf([...(a ? [a] : []), ...today], k);
+  return rec ? judge(s, k, join(rec.allTimePR), join(month)) : null;
+}
+// A ticked set was changed: its badge must match the new numbers.
+function rejudge(i, j) {
+  const e = ed.w.ex[i], s = e.sets[j]; if (ed.mode !== 'live' || !s.done) return;
+  const v = verdict(ed.w, e, s); if (v === 'pr' || v === 'match') s.pr = v; else delete s.pr;
+  prShow = null; editor.querySelector(`[data-row="${i},${j}"]`)?.classList.toggle('got', !!s.pr);
+}
 function tick(i, j) {
   const w = S.active, e = w.ex[i], s = e.sets[j], k = kindOf(e.n);
   if (s.done) { s.done = false; delete s.pr; prShow = null; save(); return drawEditor(); }
@@ -344,10 +377,8 @@ function tick(i, j) {
   for (const key of { reps: ['r'], time: ['d'], dist: ['m', 'd'] }[k] || ['w', 'r']) s[key] ??= p?.[key] ?? above?.[key];
   if (k === 'weight' || k === 'added') s.w ??= 0;
   if (!counts({ ...s, t: 'n', done: true }, k)) { drawEditor(); toast({ time: 'Add a time first', dist: 'Add a distance or time first' }[k] || 'Add the reps first'); return false; }
-  // Compare with history plus what is already ticked today.
-  const today = w.ex.filter(x => x.n === e.n).flatMap(x => x.sets).filter(x => x.done && x !== s), rec = R.by.get(e.n);
-  const month = rec?.monthlyPR[monthKey(Date.now())], join = a => bestOf([...(a ? [a] : []), ...today], k);
-  const v = rec ? judge(s, k, join(rec.allTimePR), join(month)) : null;
+  if (k === 'assist' && s.w == null) { drawEditor(); toast('Add the kilos of help first, or 0'); return false; }
+  const v = verdict(w, e, s);
   s.done = true; prShow = v ? { v, n: e.n, s: clone(s) } : null;
   if (v === 'pr' || v === 'match') s.pr = v;
   const next = w.ex[i + 1], rest = e.ss != null && next?.ss === e.ss ? 0 : e.rest ?? S.set.rest;
@@ -361,7 +392,7 @@ function finish() {
   if (!ex.length) return toast('Tick at least one set first, or discard the workout.');
   const open = a.ex.reduce((n, e) => n + e.sets.filter(s => !s.done).length, 0);
   const done = () => {
-    const w = { id: a.id, title: a.title.trim() || 'Workout', start: a.start, end: Date.now(), note: a.note, ex, routine: a.routine }, from = S.routines.find(r => r.id === a.routine);
+    const w = { id: a.id, title: a.title.trim() || 'Workout', start: a.start, day: dayKey(a.start), end: Date.now(), note: a.note, ex, routine: a.routine }, from = S.routines.find(r => r.id === a.routine);
     S.workouts.push(w); S.active = null; prShow = null; refresh(); save(); tab = 'cal'; sub = null; pickDay(dayKey(w.start)); closeEditor(); main.scrollTop = 0;
     const n = prCount(w); toast(n ? `Saved. ${count(n, 'new all-time PR')}.` : 'Workout saved');
     if (from) ask(`Update ${from.title}?`, 'Save today’s exercises, weights and reps into the routine for next time.', 'Update routine', () => { from.ex = asPlan(w.ex); save(); toast('Routine updated'); }, 'Keep as it was');
@@ -372,7 +403,10 @@ const asPlan = ex => clone(ex).map(e => ({ n: e.n, note: e.note || '', ss: e.ss 
 
 /* ---------- Sheets ---------- */
 function openSheet(html, tall) { sheet.className = tall ? 'tall' : ''; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
-let asked;
+let asked, newer = false;
+// Waits until no workout or sheet is open, so it never interrupts a set.
+function offerUpdate() { if (!newer || ed || sheet.open) return; newer = false; ask('New version ready', 'Your workouts stay exactly as they are.', 'Update now', () => save().then(() => location.reload()), 'Later'); }
+sheet.addEventListener('close', () => setTimeout(offerUpdate));
 function ask(title, text, yes, then, no = 'Cancel', red) { asked = then; openSheet(`<h2>${esc(title)}</h2><p class="mute" style="margin-top:6px">${esc(text)}</p><div class="acts"><button class="btn well" data-do="close">${no}</button><button class="btn ${red ? 'well red' : 'dark'}" data-do="yes">${yes}</button></div>`); }
 const menu = (title, items) => openSheet(`<h2 style="padding-bottom:10px">${esc(title)}</h2>${items.filter(Boolean).map(([t, act, a, b, red]) => `<button class="opt ${red ? 'red' : ''}" data-do="${act}" data-a="${esc(a)}" data-b="${esc(b)}">${t}</button>`).join('')}`);
 const pick = { q: '', m: '', e: '', max: 60, got: [], swap: null };
@@ -398,10 +432,11 @@ function exportFile() {
 }
 function takeIn(text) {
   let more = [], extra = null;
-  if (text.trimStart().startsWith('{')) { const j = JSON.parse(text); if (j.app === 'saiyan-log') { extra = j; more = j.state.workouts; } else if (Array.isArray(j.workouts)) more = j.workouts.map(fromHevyAPI); else throw new Error('This file is not a backup or a Hevy export.'); }
+  if (text.trimStart().startsWith('{')) { const j = JSON.parse(text); if (j.app === 'saiyan-log' && Array.isArray(j.state?.workouts)) { extra = j; more = j.state.workouts; } else if (Array.isArray(j.workouts)) more = j.workouts.map(fromHevyAPI); else throw new Error('This file is not a backup or a Hevy export.'); }
   else more = fromHevyCSV(text);
-  if (!more.every(w => Number.isFinite(w.start) && Array.isArray(w.ex))) throw new Error('Some workouts in this file are damaged, so nothing was imported.');
-  const { all, added } = mergeWorkouts(S.workouts, more);
+  if (!more.every(soundWorkout) || !(extra?.state.routines || []).every(r => r && soundEx(r.ex)) || !(extra?.state.custom || []).every(c => c && typeof c.n === 'string')) throw new Error('Some of this file is damaged, so nothing was imported.');
+  for (const w of more) w.day ||= dayKey(w.start);
+  const empty = !S.workouts.length, { all, added } = mergeWorkouts(S.workouts, more);
   S.workouts = all;
   if (extra) {
     for (const r of extra.state.routines || []) if (!S.routines.some(x => x.id === r.id)) S.routines.push(r);
@@ -410,6 +445,8 @@ function takeIn(text) {
     for (const who of ['goku', 'vegeta']) if (!P[who].length) P[who] = extra.pics?.[who] || [];
     for (const x of extra.shots || []) if (!X.some(y => y.at === x.at)) X.push(x);
     if (!S.plan && extra.state.plan) S.plan = extra.state.plan;
+    if (!S.wish && extra.state.wish) S.wish = extra.state.wish;
+    if (empty) S.set = { ...S.set, ...extra.state.set }; // a new phone takes your settings; a phone in use keeps its own
     savePics(); saveShots();
   }
   refresh(); save(); return added;
@@ -499,7 +536,7 @@ const ON = {
     const { mode, w } = ed; w.title = w.title.trim();
     if (!w.ex.length) return toast('Add at least one exercise first');
     if (mode === 'routine') { if (!w.title) return toast('Give the routine a name first'); w.folder = (w.folder || '').trim(); const i = S.routines.findIndex(r => r.id === w.id); i < 0 ? S.routines.push(w) : S.routines[i] = w; tab = 'train'; }
-    else { w.ex = w.ex.map(e => ({ ...e, sets: e.sets.filter(s => counts({ ...s, t: 'n', done: true }, kindOf(e.n))).map(s => ({ ...s, done: true })) })).filter(e => e.sets.length); if (!w.ex.length) return toast('Fill in at least one set first'); w.title ||= 'Workout'; S.workouts[S.workouts.findIndex(x => x.id === w.id)] = w; refresh(); pickDay(dayKey(w.start)); }
+    else { w.ex = w.ex.map(e => ({ ...e, sets: e.sets.filter(s => counts({ ...s, t: 'n', done: true }, kindOf(e.n))).map(s => ({ ...s, done: true })) })).filter(e => e.sets.length); if (!w.ex.length) return toast('Fill in at least one set first'); w.title ||= 'Workout'; const i = S.workouts.findIndex(x => x.id === w.id); i < 0 ? S.workouts.push(w) : S.workouts[i] = w; refresh(); pickDay(dayOf(w)); }
     save(); closeEditor(); toast('Saved');
   },
   addEx: () => { Object.assign(pick, { q: '', m: '', e: '', max: 60, got: [], swap: null }); drawPick(); },
@@ -511,11 +548,11 @@ const ON = {
   swapEx: a => { Object.assign(pick, { q: '', m: kinds.get(ed.w.ex[a].n)?.m || '', e: '', max: 60, got: [], swap: +a }); drawPick(); },
   pairEx: a => { const x = ed.w.ex[a], y = ed.w.ex[+a + 1], id = x.ss ?? y.ss ?? uid(); x.ss = y.ss = id; sheet.close(); editEx(); },
   unpairEx: a => { const id = ed.w.ex[a].ss; ed.w.ex[a].ss = null; const rest = ed.w.ex.filter(e => e.ss === id); if (rest.length < 2) rest.forEach(e => e.ss = null); sheet.close(); editEx(); },
-  dropEx: a => { const [gone] = ed.w.ex.splice(a, 1); K = null; sheet.close(); editEx(); toast('Exercise removed', () => { ed?.w.ex.splice(a, 0, gone); if (ed) editEx(); }); },
+  dropEx: a => { const w = ed.w, [gone] = w.ex.splice(a, 1); K = null; sheet.close(); editEx(); toast('Exercise removed', () => { w.ex.splice(a, 0, gone); putBack(w); }); },
   restMenu: a => menu('Rest after each set', [0, 30, 60, 90, 120, 150, 180, 240, 300].map(s => [s ? clock(s) : 'Off', 'setRest', a, s])), setRest: (a, b) => { ed.w.ex[a].rest = +b; sheet.close(); editEx(); },
   addSet: a => { const e = ed.w.ex[a], l = e.sets.at(-1); e.sets.push(l ? { ...blank(0, l), t: l.t === 'w' ? 'n' : l.t } : blank()); editEx(); },
   setMenu: (a, b) => { const s = ed.w.ex[a].sets[b]; openSheet(`<h2>Set ${+b + 1}</h2>${[['n', 'Normal'], ['w', 'Warm-up, not counted'], ['d', 'Drop set'], ['f', 'To failure']].map(([t, n]) => `<button class="opt" data-do="setType" data-a="${a}" data-b="${b}" data-c="${t}">${n}<span class="grow"></span>${(s.t || 'n') === t ? icon('check') : ''}</button>`).join('')}<label class="field">Effort (RPE)<select data-rpe="${a},${b}"><option value="">Not set</option>${[6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<option ${s.rpe === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label><button class="opt red" style="margin-top:12px" data-do="dropSet" data-a="${a}" data-b="${b}">Delete set</button>`); },
-  setType: (a, b, c) => { ed.w.ex[a].sets[b].t = c; sheet.close(); editEx(); }, dropSet: (a, b) => { sheet.close(); removeSet(+a, +b); },
+  setType: (a, b, c) => { ed.w.ex[a].sets[b].t = c; rejudge(+a, +b); sheet.close(); editEx(); }, dropSet: (a, b) => { sheet.close(); removeSet(+a, +b); },
   usePrev: (a, b) => { const e = ed.w.ex[a], p = prevFor(e, +b); for (const k of ['w', 'r', 'd', 'm']) if (p[k] != null) e.sets[b][k] = p[k]; editEx(); },
   tick: (a, b) => tick(+a, +b), rest: a => { const w = S.active; if (a === 'skip') w.restEnd = null; else { w.restEnd = Math.max(Date.now() + 1000, w.restEnd + a * 1000); w.restFor = Math.max(w.restFor, (w.restEnd - Date.now()) / 1000); } prShow = null; w.restHold = 0; save(); $('#stage').innerHTML = stageHTML(); },
   newExercise: () => openSheet(`<h2>New exercise</h2><label class="field">Name<input class="in" id="nx-n" value="${esc(sheet.open ? pick.q : find.q)}"></label><label class="field">Muscle<select id="nx-m">${Object.keys(LIBRARY).map(m => `<option>${m}</option>`).join('')}</select></label><label class="field">Equipment<select id="nx-q">${[...new Set(Object.values(EQUIPMENT))].filter(v => !['Weighted', 'Assisted', 'Timed', 'Cardio'].includes(v)).concat('Other').map(m => `<option>${m}</option>`).join('')}</select></label><label class="field">What you record<select id="nx-k"><option value="weight">Weight and reps</option><option value="reps">Reps only</option><option value="added">Added weight and reps</option><option value="assist">Assistance and reps</option><option value="time">Time</option><option value="dist">Distance and time</option></select></label><div class="acts"><button class="btn well" data-do="close">Cancel</button><button class="btn dark" data-do="saveExercise">Create</button></div>`),
@@ -532,9 +569,9 @@ document.addEventListener('click', e => { if (e.target === sheet) return sheet.c
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.find) { const f = sheet.open ? pick : find; f[d.find] = t.value; f.max = 60; relist(); }
-  else if (d.k) { const s = ed.w.ex[d.e].sets[d.s], raw = t.value.trim().replace(',', '.'), v = d.k === 'd' ? seconds(raw) : parseFloat(raw); if (raw === '' || !Number.isFinite(v) || v < 0) delete s[d.k]; else s[d.k] = d.k === 'm' ? v * 1000 : d.k === 'r' ? Math.floor(v) : v; if (ed.mode === 'live') save(); }
+  else if (d.k) { const s = ed.w.ex[d.e].sets[d.s], raw = t.value.trim().replace(',', '.'), v = d.k === 'd' ? seconds(raw) : parseFloat(raw); if (raw === '' || !Number.isFinite(v) || v < 0) delete s[d.k]; else s[d.k] = d.k === 'm' ? v * 1000 : d.k === 'r' ? Math.floor(v) : v; rejudge(+d.e, +d.s); if (ed.mode === 'live') save(); }
   else if ('exnote' in d) { ed.w.ex[d.e].note = t.value; if (ed.mode === 'live') save(); }
-  else if (d.top) { const w = ed.w; if (d.top === 'start') { const v = Date.parse(t.value), len = w.end - w.start; if (v) { w.start = v; w.end = v + len; } } else if (d.top === 'mins') { const v = parseFloat(t.value); if (v > 0) w.end = w.start + v * 6e4; } else w[d.top] = t.value; if (ed.mode === 'live') save(); }
+  else if (d.top) { const w = ed.w; if (d.top === 'start') { const v = Date.parse(t.value), len = w.end - w.start; if (v) { w.start = v; w.day = dayKey(v); w.end = v + len; } } else if (d.top === 'mins') { const v = parseFloat(t.value); if (v > 0) w.end = w.start + v * 6e4; } else w[d.top] = t.value; if (ed.mode === 'live') save(); }
   else if (d.tune && t.type === 'range') P[S.set.who][chosen][d.tune] = +t.value;
 });
 document.addEventListener('change', e => {
@@ -546,10 +583,15 @@ document.addEventListener('change', e => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ed?.mode === 'live') navigator.wakeLock?.request('screen').then(l => wake = l).catch(() => {}); });
 
 (async () => {
-  try { const [s, p, x] = await Promise.all([load('state'), load('pics'), load('shots')]); X = x || []; if (s) { S = { ...clone(EMPTY), ...s, set: { ...EMPTY.set, ...s.set } }; if (!s.set?.v) S.set.bw = false; } if (p) P = { goku: [], vegeta: [], ...p }; } catch { toast('Storage is blocked in this browser, so nothing will be saved.'); }
+  const read = () => Promise.all([load('state'), load('pics'), load('shots')]);
+  try { const [s, p, x] = await read().catch(() => new Promise(r => setTimeout(r, 400)).then(read)); X = x || []; if (s) { S = { ...clone(EMPTY), ...s, set: { ...EMPTY.set, ...s.set } }; rev = s.rev || 0; delete S.rev; if (!s.set?.v) S.set.bw = false; } if (p) P = { goku: [], vegeta: [], ...p }; } catch { blocked = true; failed(); }
+  // A damaged workout is set aside, not deleted, so the app always opens.
+  const hurt = S.workouts.filter(w => !soundWorkout(w)); if (hurt.length) { S.damaged = [...(S.damaged || []), ...hurt]; S.workouts = S.workouts.filter(soundWorkout); }
+  if (S.active && !soundEx(S.active.ex)) S.active = null;
+  for (const w of S.workouts) w.day ||= dayKey(w.start);
   refresh(); pickDay(dayKey(Date.now()));
   if (window.SEED && !S.workouts.length) takeIn(JSON.stringify(window.SEED));
   draw(); navigator.storage?.persist?.();
-  if (!S.workouts.length && !S.active && location.protocol === 'https:') loginSheet();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!S.workouts.length && !S.active && !blocked && location.protocol === 'https:') loginSheet();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; offerUpdate(); } }); navigator.serviceWorker.register('sw.js').catch(() => {}); }
 })();
