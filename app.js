@@ -226,7 +226,7 @@ function hover(e) {
 /* ---------- Stats ---------- */
 let statSpan = 30;
 function statsView() {
-  if (!S.workouts.length) return `<div class="row head"><h1>${title('Stats')}</h1><button class="round" data-do="settings" aria-label="Settings">${icon('gear')}</button></div><p class="empty">Your PRs, weekly volume and muscle balance appear here once you log a workout or import your history.</p><button class="btn dark wide" data-do="import">Import a file</button>`;
+  if (!S.workouts.length) return `<div class="row head"><h1>${title('Stats')}</h1><button class="round" data-do="settings" aria-label="Settings">${icon('gear')}</button></div><p class="empty">Your PRs, weekly volume and muscle balance appear here once you log a workout or import your history.</p><button class="btn dark wide" data-do="login">Log in</button><button class="btn wide" style="margin-top:8px" data-do="import">Import a file</button>`;
   const span = statSpan, now = Date.now(), months = Array.from({ length: 6 }, (_, i) => { const d = new Date(new Date().getFullYear(), new Date().getMonth() - 5 + i, 1); return monthKey(d); });
   const tops = [...R.by].filter(([, r]) => ['weight', 'added'].includes(r.kind)).sort((a, b) => b[1].sessions.length - a[1].sessions.length).slice(0, 6);
   const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
@@ -407,7 +407,7 @@ function drawPics() {
 const settingsSheet = () => openSheet(`<h2>Settings</h2><label class="field">Rest between sets<select data-set="rest">${[0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map(s => `<option value="${s}" ${s === S.set.rest ? 'selected' : ''}>${s ? clock(s) : 'Off'}</option>`).join('')}</select></label>
   <label class="field">Barbell weight, kg<input class="in" inputmode="decimal" data-set="bar" value="${S.set.bar}"></label>
   <label class="field">Workouts a week you aim for<select data-set="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === S.set.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
+  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button><button class="opt" data-do="login">Log in to load saved data</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
 
 /* ---------- Files ---------- */
 function exportFile() {
@@ -430,6 +430,24 @@ function takeIn(text) {
   }
   refresh(); save(); return added;
 }
+// The saved data online is locked: 16 bytes salt, 12 bytes iv, then AES-GCM. The password never leaves the phone.
+async function unlock(buf, password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.toLowerCase().replace(/[^a-z0-9]/g, '')), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: buf.slice(0, 16), iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28)));
+}
+const loginSheet = () => openSheet(`<h2>Log in</h2><p class="mute small" style="margin-top:6px">Loads your saved workouts, routine and pictures onto this phone. You only do this once.</p><form id="login"><label class="field">Password<input class="in" id="pass" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><p class="small" id="loginsays" role="alert" style="min-height:20px;margin:8px 0"></p><div class="acts"><button type="button" class="btn well" data-do="close">Not now</button><button class="btn dark">Log in</button></div></form>`);
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'login') return;
+  e.preventDefault();
+  const says = $('#loginsays'), go = e.target.querySelector('.dark'); go.disabled = true; says.textContent = 'Loading your data…';
+  try {
+    const res = await fetch('vault.bin', { cache: 'no-store' }).catch(() => { throw new Error('No internet. Connect and try again.'); });
+    if (!res.ok) throw new Error('There is no saved data online any more. Import a backup file from Settings instead.');
+    const n = takeIn(await unlock(await res.arrayBuffer(), $('#pass').value));
+    lastPic = {}; sheet.close(); draw(); toast(n ? `${count(n, 'workout')} loaded` : 'Your data is already on this phone');
+  } catch (err) { says.textContent = err.name === 'OperationError' ? 'That password is not right. Check it and try again.' : err.message; go.disabled = false; }
+});
 let fileFor = '';
 $('#file').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
@@ -521,7 +539,7 @@ const ON = {
   saveMeasure: () => { const m = { at: Date.now() }; for (const k of ['kg', 'fat', 'waist']) { const v = parseFloat($('#bm-' + k).value.replace(',', '.')); if (v > 0) m[k] = v; } if (Object.keys(m).length < 2) return toast('Fill in at least one number'); S.measures.push(m); save(); sheet.close(); draw(true); }, dropMeasure: a => { S.measures = S.measures.filter(m => m.at !== +a); save(); draw(true); },
   pics: () => { chosen = 0; drawPics(); }, pickPics: () => choose('pics', 'image/*', true), replacePic: () => choose('replace', 'image/*'), choosePic: a => { chosen = +a; drawPics(); }, dropPic: () => { P[S.set.who].splice(chosen, 1); picsChanged(); },
   movePic: a => { const l = P[S.set.who], j = chosen + +a; [l[chosen], l[j]] = [l[j], l[chosen]]; chosen = j; picsChanged(); },
-  settings: settingsSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
+  settings: settingsSheet, login: loginSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
 };
 function picsChanged() { savePics(); lastPic = {}; drawPics(); draw(true); if (ed) drawEditor(); }
 document.addEventListener('click', e => { if (e.target === sheet) return sheet.close(); const b = e.target.closest('[data-do]'); if (b && !b.disabled) ON[b.dataset.do]?.(b.dataset.a, b.dataset.b, b.dataset.c); });
@@ -546,5 +564,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   refresh(); pickDay(dayKey(Date.now()));
   if (window.SEED && !S.workouts.length) takeIn(JSON.stringify(window.SEED));
   draw(); navigator.storage?.persist?.();
+  if (!S.workouts.length && !S.active && location.protocol === 'https:') loginSheet();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
