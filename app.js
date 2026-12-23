@@ -140,7 +140,7 @@ function workoutCard(w) {
   return `<section class="card"><div class="row"><div class="grow"><h2>${esc(w.title)}</h2><p class="mute small">${new Date(w.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}, ${count(Math.max(1, Math.round((w.end - w.start) / 6e4)), 'minute')}, ${count(doneSets(w), 'set')}</p></div><button class="round plain" data-do="workoutMenu" data-a="${w.id}" aria-label="Options for ${esc(w.title)}">${icon('dots')}</button></div>
     ${w.note ? `<p class="small" style="padding-bottom:8px">${esc(w.note)}</p>` : ''}${w.ex.map(e => {
       const k = kindOf(e.n), top = bestOf(e.sets, k), rest = e.sets.filter(s => s !== top), mark = markOf(w, e.n);
-      return `<button class="item row lift" data-do="detail" data-a="${esc(e.n)}">${tile(e.n)}<span class="grow"><b>${esc(e.n)}</b> ${mark ? `<span class="tag ${mark === 'match' ? 'same' : ''}">${mark === 'match' ? 'Matched' : 'PR'}</span>` : ''}<br><span class="mute small">${rest.length ? 'also ' + rest.map(s => setText(s, k)).join(', ') : 'One set'}</span></span><span class="num" ${k === 'dist' ? 'style="font-size:17px"' : ''}>${setText(top, k)}</span></button>`;
+      return `<button class="item row lift" data-do="detail" data-a="${esc(e.n)}">${tile(e.n, mark)}<span class="grow"><b>${esc(e.n)}</b> ${mark ? `<span class="tag ${mark === 'match' ? 'same' : ''}">${mark === 'match' ? 'Matched' : 'PR'}</span>` : ''}<br><span class="mute small">${rest.length ? 'also ' + rest.map(s => setText(s, k)).join(', ') : 'One set'}</span></span><span class="num" ${k === 'dist' ? 'style="font-size:17px"' : ''}>${setText(top, k)}</span></button>`;
     }).join('')}</section>`;
 }
 
@@ -272,7 +272,7 @@ function upNext() { if (ed.mode !== 'live') return ''; for (const [i, e] of ed.w
 function exCard(e, i) {
   const k = kindOf(e.n), live = ed.mode === 'live', groups = [...new Set(ed.w.ex.map(x => x.ss).filter(x => x != null))], rest = e.rest ?? S.set.rest, f = FIELDS[k], rec = R.by.get(e.n), next = upNext();
   let n = 0;
-  return `<section class="card ex ${e.ss != null ? 'ss' : ''}"><div class="row"><button class="row grow name" data-do="info" data-a="${esc(e.n)}">${tile(e.n)}<span class="grow">${esc(e.n)}<br><span class="mute small">${rec ? `PR ${setText(rec.allTimePR, k)}` : 'First time'}${e.ss != null ? `, superset ${LETTER[groups.indexOf(e.ss)] || ''}` : ''}</span></span></button>${ed.mode !== 'edit' ? `<button class="restchip" data-do="restMenu" data-a="${i}" aria-label="Rest time">${icon('Timed')}${rest ? clock(rest) : 'Off'}</button>` : ''}<button class="round plain" data-do="exMenu" data-a="${i}" aria-label="Options for ${esc(e.n)}">${icon('dots')}</button></div>
+  return `<section class="card ex ${e.ss != null ? 'ss' : ''}"><div class="row"><button class="row grow name" data-do="info" data-a="${esc(e.n)}">${tile(e.n, e.sets.some(s => s.pr))}<span class="grow">${esc(e.n)}<br><span class="mute small">${rec ? `PR ${setText(rec.allTimePR, k)}` : 'First time'}${e.ss != null ? `, superset ${LETTER[groups.indexOf(e.ss)] || ''}` : ''}</span></span></button>${ed.mode !== 'edit' ? `<button class="restchip" data-do="restMenu" data-a="${i}" aria-label="Rest time">${icon('Timed')}${rest ? clock(rest) : 'Off'}</button>` : ''}<button class="round plain" data-do="exMenu" data-a="${i}" aria-label="Options for ${esc(e.n)}">${icon('dots')}</button></div>
     ${e.note || e.showNote ? `<input class="note" data-e="${i}" data-exnote value="${esc(e.note)}" placeholder="Note" aria-label="Note for ${esc(e.n)}">` : ''}
     <div class="set head2 f${f.length} ${live ? '' : 'nodone'}"><span>Set</span><span>Previous</span>${f.map(x => `<span>${typeof HEAD[x] === 'string' ? HEAD[x] : HEAD[x][k]}</span>`).join('')}${live ? '<span></span>' : ''}</div>
     ${e.sets.map((s, j) => {
@@ -410,7 +410,7 @@ function takeIn(text) {
     for (const who of ['goku', 'vegeta']) if (!P[who].length) P[who] = extra.pics?.[who] || [];
     for (const x of extra.shots || []) if (!X.some(y => y.at === x.at)) X.push(x);
     if (!S.plan && extra.state.plan) S.plan = extra.state.plan;
-    savePics(); saveShots(); makeFaces().then(() => draw(true));
+    savePics(); saveShots();
   }
   refresh(); save(); return added;
 }
@@ -437,9 +437,9 @@ $('#file').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
   try {
-    if (fileFor === 'pics') { for (const f of files) await addPicture(f); chosen = P[S.set.who].length - 1; await savePics(); await makeFaces(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); }
+    if (fileFor === 'pics') { for (const f of files) await addPicture(f); chosen = P[S.set.who].length - 1; await savePics(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); }
     else if (fileFor === 'shot') { await addShot(files[0]); await saveShots(); draw(true); }
-    else if (fileFor === 'replace') { const l = P[S.set.who], old = l[chosen]; await addPicture(files[0]); const fresh = l.pop(); l[chosen] = { ...fresh, gold: false, form: old.form, name: old.name, glow: old.glow }; await savePics(); await makeFaces(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); toast(old.name ? `${old.name} replaced` : 'Picture replaced'); }
+    else if (fileFor === 'replace') { const l = P[S.set.who], old = l[chosen]; await addPicture(files[0]); const fresh = l.pop(); l[chosen] = { ...fresh, gold: false, form: old.form, name: old.name, glow: old.glow }; await savePics(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); toast(old.name ? `${old.name} replaced` : 'Picture replaced'); }
     else { const n = takeIn(await files[0].text()); sheet.close(); draw(); toast(n ? `${count(n, 'workout')} added` : 'Everything in that file is already here'); }
   } catch (err) { toast(fileFor !== 'data' ? 'That file could not be opened as a picture. Try a JPG or PNG.' : err instanceof SyntaxError ? 'That file could not be read.' : err.message); }
 });
@@ -527,7 +527,7 @@ const ON = {
   settings: settingsSheet, login: loginSheet, export: exportFile, import: () => choose('data', ''), close: () => sheet.close(), yes: () => { sheet.close(); asked(); },
 };
 Object.assign(ON, MORE);
-function picsChanged() { savePics(); makeFaces().then(() => { draw(true); if (ed) drawEditor(); }); lastPic = {}; drawPics(); draw(true); if (ed) drawEditor(); }
+function picsChanged() { savePics(); lastPic = {}; drawPics(); draw(true); if (ed) drawEditor(); }
 document.addEventListener('click', e => { if (e.target === sheet) return sheet.close(); const b = e.target.closest('[data-do]'); if (b && !b.disabled) ON[b.dataset.do]?.(b.dataset.a, b.dataset.b, b.dataset.c); });
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
@@ -549,7 +549,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   try { const [s, p, x] = await Promise.all([load('state'), load('pics'), load('shots')]); X = x || []; if (s) { S = { ...clone(EMPTY), ...s, set: { ...EMPTY.set, ...s.set } }; if (!s.set?.v) S.set.bw = false; } if (p) P = { goku: [], vegeta: [], ...p }; } catch { toast('Storage is blocked in this browser, so nothing will be saved.'); }
   refresh(); pickDay(dayKey(Date.now()));
   if (window.SEED && !S.workouts.length) takeIn(JSON.stringify(window.SEED));
-  draw(); makeFaces().then(() => { draw(true); if (ed) drawEditor(); }); navigator.storage?.persist?.();
+  draw(); navigator.storage?.persist?.();
   if (!S.workouts.length && !S.active && location.protocol === 'https:') loginSheet();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

@@ -1,26 +1,15 @@
 // Exercise pictures, body map, advanced statistics, body photos, weekly plan and share card. Loaded before app.js.
-/* ---------- A fighter on every exercise: colour shows the body part, Goku lifts free weights, Vegeta takes machines and cables ---------- */
+/* ---------- Which picture heads an exercise page: colour shows the body part ---------- */
 const GROUPS = { Chest: ['Chest'], Back: ['Back', 'Traps'], Shoulders: ['Shoulders'], Arms: ['Biceps', 'Triceps', 'Forearms'], Core: ['Abs'], Legs: ['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves'] };
 const groupOf = m => Object.keys(GROUPS).find(g => GROUPS[g].includes(m)) || 'Other';
 const LOOK = { Chest: ['ssj', 2], Back: ['blue', 4], Shoulders: ['ultra', 5, 'ego'], Arms: ['god', 1], Core: ['base', 3, 'majin'], Legs: ['base', 6], Other: ['ssj', 7] };
-const faces = { goku: [], vegeta: [] };
 function lookOf(n) {
   const x = kinds.get(n), [form, stars, his] = LOOK[groupOf(x?.m)], who = ['Machine', 'Cable', 'Smith Machine', 'Band', 'Timed', 'Assisted'].includes(x?.q) ? 'vegeta' : 'goku';
   for (const w of [who, who === 'goku' ? 'vegeta' : 'goku']) if (P[w].length) { const i = P[w].findIndex(p => p.form === (w === 'vegeta' && his || form)); return { w, i: i < 0 ? stars % P[w].length : i, stars }; }
   return { stars };
 }
-const tile = n => { const l = lookOf(n), f = l.w && faces[l.w][l.i]; return f ? `<span class="tile face" style="--g:${P[l.w][l.i].glow || '#ffc83d'}"><img alt="" src="${f}"></span>` : `<span class="tile">${ball(l.stars)}</span>`; };
-// Small square crops, made once, so long lists stay quick.
-async function makeFaces() {
-  for (const who of ['goku', 'vegeta']) { const old = faces[who]; faces[who] = await Promise.all(P[who].map(async p => {
-    try {
-      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = p.src; }); // not decode(): it never finishes in a hidden page
-      const c = document.createElement('canvas'), side = Math.min(img.width, img.height) * (who === 'goku' ? .78 : .64), x = (img.width - side) * p.x / 100, y = Math.max(0, Math.min(img.height - side, img.height * (who === 'goku' ? .64 : .56) - side * .5));
-      c.width = c.height = 144; c.getContext('2d').drawImage(img, x, y, side, side, 0, 0, 144, 144);
-      return URL.createObjectURL(await (await fetch(c.toDataURL('image/webp', .85))).blob());
-    } catch { return ''; }
-  })); setTimeout(() => old.forEach(u => u && URL.revokeObjectURL(u)), 3000); }
-}
+// The drawn fighter doing this lift. Gold hair marks a PR.
+const tile = (n, gold) => `<span class="tile">${fighter(n, kinds.get(n), S.set.who, gold)}</span>`;
 function banner(n, under) {
   const l = lookOf(n), p = l.w && P[l.w][l.i];
   return `<section class="hero band" style="--glow:${p?.glow || '#ffc83d'}">${p ? `<div class="pic ${p.cut ? '' : 'block'}"><img alt="" src="${p.src}" style="object-position:${p.x}% ${p.y}%"></div>` : `<div class="bandball">${ball(l.stars)}</div>`}<div class="read"><h1>${esc(n)}</h1><p class="mute small">${under}</p></div></section>`;
@@ -92,7 +81,7 @@ const PAGES = {
     const d = repAt ?? (repAt = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), a = new Date(d), y = a.getFullYear(), m = a.getMonth(), end = new Date(y, m + 1, 1).getTime(), l = between(d, end), b = between(new Date(y, m - 1, 1).getTime(), d), sets = muscleSets(l, muscleOf);
     const prs = l.flatMap(w => [...new Set(w.ex.map(e => e.n))].filter(n => markOf(w, n) === 'pr').map(n => [n, w.start, bestOf(w.ex.filter(e => e.n === n).flatMap(e => e.sets), kindOf(n))])).reverse();
     return `<div class="row head"><button class="round" data-do="back" aria-label="Back">${icon('left')}</button><h1 class="grow">${title(MON[m])}</h1><button class="round" data-do="reportMonth" data-a="-1" aria-label="Month before">${icon('left')}</button><button class="round" data-do="reportMonth" data-a="1" aria-label="Month after" ${end > Date.now() ? 'disabled' : ''}>${icon('right')}</button></div><p class="mute" style="padding:0 8px">Monthly report, ${y}${b.length ? '. Compared with ' + MON[(m + 11) % 12] : ''}</p>
-      ${l.length ? `<section class="card">${totalsRow(totals(l), b.length ? totals(b) : null)}</section><section class="card"><h2>${count(prs.length, 'all-time PR')}</h2>${prs.map(([n, at, s]) => `<button class="item row" data-do="detail" data-a="${esc(n)}">${tile(n)}<span class="grow"><b>${esc(n)}</b><br><span class="mute small">${dayText(at)}</span></span><b>${setText(s, kindOf(n))}</b></button>`).join('') || '<p class="mute small" style="padding:8px 0">No new records this month.</p>'}</section><section class="card"><h2>Muscles trained</h2>${bodyMap(sets)}${muscleBars(sets)}</section><section class="card"><h2>Most done</h2>${tally(l).slice(0, 5).map(tallyRow).join('')}</section>` : `<p class="empty">No workouts in ${MON[m]}.</p>`}`;
+      ${l.length ? `<section class="card">${totalsRow(totals(l), b.length ? totals(b) : null)}</section><section class="card"><h2>${count(prs.length, 'all-time PR')}</h2>${prs.map(([n, at, s]) => `<button class="item row" data-do="detail" data-a="${esc(n)}">${tile(n, true)}<span class="grow"><b>${esc(n)}</b><br><span class="mute small">${dayText(at)}</span></span><b>${setText(s, kindOf(n))}</b></button>`).join('') || '<p class="mute small" style="padding:8px 0">No new records this month.</p>'}</section><section class="card"><h2>Muscles trained</h2>${bodyMap(sets)}${muscleBars(sets)}</section><section class="card"><h2>Most done</h2>${tally(l).slice(0, 5).map(tallyRow).join('')}</section>` : `<p class="empty">No workouts in ${MON[m]}.</p>`}`;
   },
   year() {
     const day = new Map(); for (const w of S.workouts) { const k = dayKey(w.start); day.set(k, (day.get(k) || 0) + volume(w.ex)); }
@@ -137,7 +126,7 @@ function recordCards(n, rec, k) {
 }
 function howCard(n) {
   const m = muscleOf(n), also = helpers(n, m), steps = howTo(n);
-  return `<section class="card"><h2>How to do it</h2><p class="mute small">Works ${esc(m.toLowerCase())}${also.length ? `, with help from ${also.join(' and ').toLowerCase()}` : ''}.</p>${groupOf(m) === 'Other' ? '' : bodyMap({ [m]: 2, ...Object.fromEntries(also.map(a => [a, 1])) }).replace(/<div class="heat.*$/, '')}${steps ? `<ol class="how">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}<a class="btn well" style="width:100%;text-decoration:none;color:inherit" href="https://www.youtube.com/results?search_query=${encodeURIComponent(n + ' how to')}" target="_blank" rel="noopener noreferrer">Find a video on YouTube</a></section>`;
+  return `<section class="card"><h2>How to do it</h2><div class="bigfighter">${fighter(n, kinds.get(n), S.set.who)}</div><p class="mute small">Works ${esc(m.toLowerCase())}${also.length ? `, with help from ${also.join(' and ').toLowerCase()}` : ''}.</p>${groupOf(m) === 'Other' ? '' : bodyMap({ [m]: 2, ...Object.fromEntries(also.map(a => [a, 1])) }).replace(/<div class="heat.*$/, '')}${steps ? `<ol class="how">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}<a class="btn well" style="width:100%;text-decoration:none;color:inherit" href="https://www.youtube.com/results?search_query=${encodeURIComponent(n + ' how to')}" target="_blank" rel="noopener noreferrer">Find a video on YouTube</a></section>`;
 }
 
 /* ---------- Weekly plan ---------- */

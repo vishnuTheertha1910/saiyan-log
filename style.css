@@ -155,7 +155,8 @@ dialog.tall { height: 90dvh; padding-bottom: 0; } dialog::backdrop { background:
 .hero { height: 250px; } .hero .read { top: 16px; } .big .dbz { height: 56px; } .form { margin-top: 3px; }
 .bar.live { height: calc(192px + max(0px, env(safe-area-inset-top) - 12px)); } .says { margin-top: 2px; }
 /* Fighter tiles, body map, advanced statistics */
-.tile { width: 50px; height: 50px; border-radius: 15px; } .tile .ball { width: 34px; } .tile.face { overflow: hidden; background: color-mix(in srgb, var(--g) 34%, #17171b); } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile { width: 62px; height: 62px; border-radius: 17px; overflow: hidden; } .tile .art { width: 58px; height: 58px; } .ex .tile { width: 56px; height: 56px; } .ex .tile .art { width: 52px; height: 52px; } .art { display: block; }
+.bigfighter { background: var(--well); border-radius: 20px; margin: 12px 0; display: grid; place-items: center; } .bigfighter .art { width: 210px; height: 210px; }
 .calicon { width: 32px; height: 32px; flex: none; }
 .band { height: 178px; } .band .read { width: 52%; top: auto; bottom: 18px; } .band h1 { font-size: 22px; line-height: 1.15; } .bandball { position: absolute; right: 26px; top: 34px; } .bandball .ball { width: 110px; height: 110px; }
 .bodymap { display: block; width: 100%; max-height: 300px; margin-top: 8px; } .heat { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 8px 0 4px; } .heat i { width: 22px; height: 10px; border-radius: 3px; } .heat span { margin: 0 4px; }
