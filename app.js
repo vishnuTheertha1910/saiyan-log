@@ -423,7 +423,7 @@ function drawPics() {
 const settingsSheet = () => openSheet(`<h2>Settings</h2><label class="field">Rest between sets<select data-set="rest">${[0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map(s => `<option value="${s}" ${s === S.set.rest ? 'selected' : ''}>${s ? clock(s) : 'Off'}</option>`).join('')}</select></label>
   <label class="field">Barbell weight, kg<input class="in" inputmode="decimal" data-set="bar" value="${S.set.bar}"></label>
   <label class="field">Workouts a week you aim for<select data-set="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === S.set.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button><button class="opt" data-do="login">Log in to load saved data</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
+  <div style="margin-top:16px"><button class="opt" data-do="pics">Pictures</button>${P.body ? '<button class="opt" data-do="dropBody">Remove body map pictures</button>' : ''}<button class="opt" data-do="login">Log in to load saved data</button><button class="opt" data-do="export">Back up to a file</button><button class="opt" data-do="import">Import a backup or Hevy file</button></div><p class="mute small" style="padding-top:10px">Everything is stored only in this browser. Back up now and then: clearing browser data or losing the phone deletes it.</p><button class="btn dark wide" style="margin-top:12px" data-do="close">Done</button>`);
 
 /* ---------- Files ---------- */
 function exportFile() {
@@ -435,6 +435,7 @@ function takeIn(text) {
   if (text.trimStart().startsWith('{')) { const j = JSON.parse(text); if (j.app === 'saiyan-log' && Array.isArray(j.state?.workouts)) { extra = j; more = j.state.workouts; } else if (Array.isArray(j.workouts)) more = j.workouts.map(fromHevyAPI); else throw new Error('This file is not a backup or a Hevy export.'); }
   else more = fromHevyCSV(text);
   if (!more.every(soundWorkout) || !(extra?.state.routines || []).every(r => r && soundEx(r.ex)) || !(extra?.state.custom || []).every(c => c && typeof c.n === 'string')) throw new Error('Some of this file is damaged, so nothing was imported.');
+  if (extra?.pics?.body && !soundBody(extra.pics.body)) throw new Error('The body pictures in this file are damaged, so nothing was imported.');
   for (const w of more) w.day ||= dayKey(w.start);
   const empty = !S.workouts.length, { all, added } = mergeWorkouts(S.workouts, more);
   S.workouts = all;
@@ -443,6 +444,7 @@ function takeIn(text) {
     for (const c of extra.state.custom || []) if (!allEx().some(x => x.n === c.n)) S.custom.push(c);
     for (const m of extra.state.measures || []) if (!S.measures.some(x => x.at === m.at)) S.measures.push(m);
     for (const who of ['goku', 'vegeta']) if (!P[who].length) P[who] = extra.pics?.[who] || [];
+    if (extra.pics?.body) P.body = extra.pics.body;
     for (const x of extra.shots || []) if (!X.some(y => y.at === x.at)) X.push(x);
     if (!S.plan && extra.state.plan) S.plan = extra.state.plan;
     if (!S.wish && extra.state.wish) S.wish = extra.state.wish;
@@ -477,7 +479,7 @@ $('#file').addEventListener('change', async e => {
     if (fileFor === 'pics') { for (const f of files) await addPicture(f); chosen = P[S.set.who].length - 1; await savePics(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); }
     else if (fileFor === 'shot') { await addShot(files[0]); await saveShots(); draw(true); }
     else if (fileFor === 'replace') { const l = P[S.set.who], old = l[chosen]; await addPicture(files[0]); const fresh = l.pop(); l[chosen] = { ...fresh, gold: false, form: old.form, name: old.name, glow: old.glow }; await savePics(); lastPic = {}; draw(); drawPics(); if (ed) drawEditor(); toast(old.name ? `${old.name} replaced` : 'Picture replaced'); }
-    else { const n = takeIn(await files[0].text()); sheet.close(); draw(); toast(n ? `${count(n, 'workout')} added` : 'Everything in that file is already here'); }
+    else { const had = P.body, n = takeIn(await files[0].text()); sheet.close(); draw(); toast(n ? `${count(n, 'workout')} added` : P.body !== had ? 'Body map pictures added' : 'Everything in that file is already here'); }
   } catch (err) { toast(fileFor !== 'data' ? 'That file could not be opened as a picture. Try a JPG or PNG.' : err instanceof SyntaxError ? 'That file could not be read.' : err.message); }
 });
 const choose = (what, accept, many) => { fileFor = what; const f = $('#file'); f.accept = accept; f.multiple = !!many; f.click(); };
@@ -486,7 +488,7 @@ const choose = (what, accept, many) => { fileFor = what; const f = $('#file'); f
 function draw(keep) {
   const y = main.scrollTop;
   app.classList.toggle('vegeta', S.set.who === 'vegeta'); app.classList.toggle('has-active', !!S.active);
-  charts = 0;
+  charts = 0; mapLists.length = 0;
   main.innerHTML = sub?.page ? PAGES[sub.page]() : sub ? detailView(sub) : { cal: calendarView, train: trainView, ex: exercisesView, stats: statsView }[tab]();
   $('.tabs').innerHTML = [['cal', 'cal', 'Calendar'], ['train', 'lift', 'Train'], ['ex', 'list', 'Exercises'], ['stats', 'chart', 'Stats']].map(([id, i, t]) => `<button data-do="tab" data-a="${id}" aria-label="${t}" ${id === tab ? 'aria-current="page"' : ''}>${id === 'cal' ? CALICON : icon(i)}<span>${t}</span></button>`).join('');
   $('.resume').hidden = !S.active; if (S.active) $('.resume').innerHTML = `<span>${esc(S.active.title) || 'Workout'}</span><span class="num">${clock((Date.now() - S.active.start) / 1000)}</span>`;
